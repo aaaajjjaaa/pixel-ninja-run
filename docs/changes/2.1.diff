@@ -1,0 +1,1611 @@
+diff --git a/2.0/game.html b/2.1/game.html
+--- a/2.0/game.html
++++ b/2.1/game.html
+@@ -29,4 +29,5 @@ transform:scale(.93);box-shadow:0 0 22px rgba(255,215,102,.6)}
+ #btn-right{left:164px;bottom:23px;width:64px;height:64px;font-size:28px;display:none}
+ #btn-dash{right:96px;bottom:23px;width:64px;height:64px;font-size:16px;display:none}
++#btn-ex{right:12px;bottom:96px;width:64px;height:64px;font-size:15px;display:none}
+ #btn-pause{top:12px;right:12px;width:48px;height:48px;font-size:16px;display:none}
+ #music-toggle{position:fixed;top:12px;left:12px;z-index:150;
+@@ -64,4 +65,5 @@ font-family:inherit;font-size:12px;font-weight:bold;cursor:pointer}
+ <div id="btn-right" class="tbtn">→</div>
+ <div id="btn-dash" class="tbtn">冲</div>
++<div id="btn-ex" class="tbtn">Q</div>
+ <div id="btn-pause" class="tbtn">❚❚</div>
+ </div>
+@@ -450,5 +452,5 @@ function updateCH3(dt){
+      break;
+     }else{
+-     if(player.invuln<=0)hurtPlayer();
++     if(player.invuln<=0)hurtPlayer(false,2,'bullet');
+      addParticles(cp.x+cp.w/2,cp.y+cp.h/2,18,'#c9924a',80,240);
+      showMsg('💀 这是分身！找眼睛发光的真身',1.4);
+@@ -463,5 +465,5 @@ function updateCH3(dt){
+   G.bossPads=G.bossPads.filter(p=>p.life>0);
+  }
+- // ===== BOSS 二阶段：紫色指定平台（10 秒内必须到达，否则直接死亡）=====
++ // ===== BOSS 二阶段：紫色指定平台（12 秒内必须到达，否则直接死亡）=====
+  if(G.purplePad){
+   const pp=G.purplePad;
+@@ -478,5 +480,5 @@ function updateCH3(dt){
+    G.purplePad=null; G.purpleCd=14;
+    G.shake=Math.max(G.shake,28);
+-   showMsg('💀 未在 10 秒内抵达紫台 · 沙葬判定',2.4);
++   showMsg('💀 未在 12 秒内抵达紫台 · 沙葬判定',2.4);
+    player.hp=1; hurtPlayer(true);
+   }
+@@ -485,6 +487,6 @@ function updateCH3(dt){
+   if(G.purpleCd<=0){
+    G.purpleCd=17;
+-   G.purplePad={x:G.camX+W*0.40,y:GROUND_Y-(140+Math.random()*100),w:160,h:18,t:10};
+-   showMsg('🟣 沙葬判定：10 秒内跳上紫色平台！',2.6);
++   G.purplePad={x:G.camX+W*0.40,y:GROUND_Y-(140+Math.random()*100),w:160,h:18,t:12};
++   showMsg('🟣 沙葬判定：12 秒内跳上紫色平台！',2.6);
+    SFX.spike();
+   }
+@@ -515,5 +517,5 @@ function updateCH3(dt){
+     o.t-=dt;
+     const zr={x:o.x-56,y:surf-160,w:112,h:160};
+-    if(rectsOverlap(playerRect(),zr)&&player.invuln<=0)hurtPlayer();
++    if(rectsOverlap(playerRect(),zr)&&player.invuln<=0)hurtPlayer(false,o.dmg||1,'enemy');
+     // 撞 BOSS：按水平距离判定（原来用矩形相交，BOSS 站得远永远打不到）
+    if(G.boss&&G.boss.intro<=0&&G.boss.hp>0&&!o.bossHit){
+@@ -731,5 +733,5 @@ function updateCH3(dt){
+     let shadow=false;
+     for(const pl of G.platforms){ if(pl.x<o.x&&pl.x+pl.w>o.x&&pl.y<pr.y) shadow=true; }
+-    if(inCol&&!shadow&&player.invuln<=0)hurtPlayer();
++    if(inCol&&!shadow&&player.invuln<=0)hurtPlayer(false,1,hazardTag(o.type));
+    }
+    ch3Cull(o);
+@@ -747,19 +749,19 @@ function checkCH3Special(o,pr){
+  const surf=ch3Surface(o);
+  if(o.type==='sandPuppet'||o.type==='beetle'){
+-  if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})&&player.invuln<=0)hurtPlayer();
++  if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})&&player.invuln<=0)hurtPlayer(false,1,hazardTag(o.type));
+  }
+  else if(o.type==='tumbleweed'){
+-  if(rectsOverlap(pr,{x:o.x-o.w/2,y:o.y-o.h,w:o.w,h:o.h})&&player.invuln<=0)hurtPlayer();
++  if(rectsOverlap(pr,{x:o.x-o.w/2,y:o.y-o.h,w:o.w,h:o.h})&&player.invuln<=0)hurtPlayer(false,1,hazardTag(o.type));
+  }
+  else if(o.type==='mummy'){ /* 只削弱跳跃，不扣血 */ }
+  else if(o.type==='worm'&&o.phase==='burst'){
+   const zr={x:o.x-56,y:surf-160,w:112,h:160};
+-  if(rectsOverlap(pr,zr)&&player.invuln<=0)hurtPlayer();
++  if(rectsOverlap(pr,zr)&&player.invuln<=0)hurtPlayer(false,1,hazardTag(o.type));
+  }
+  else if(o.type==='mirageChest'){
+-  if(rectsOverlap(pr,{x:o.x,y:surf-46,w:o.w,h:46})&&player.invuln<=0)hurtPlayer();
++  if(rectsOverlap(pr,{x:o.x,y:surf-46,w:o.w,h:46})&&player.invuln<=0)hurtPlayer(false,1,hazardTag(o.type));
+  }
+  else if(o.type==='trapSpike'){
+-  if(o.out&&rectsOverlap(pr,{x:o.x,y:surf-30,w:o.w,h:30})&&player.invuln<=0)hurtPlayer();
++  if(o.out&&rectsOverlap(pr,{x:o.x,y:surf-30,w:o.w,h:30})&&player.invuln<=0)hurtPlayer(false,1,hazardTag(o.type));
+  }
+  return true;
+@@ -1103,5 +1105,5 @@ function drawCH3Overlays(){
+   }
+  }
+- // ===== 二阶段：紫色指定平台（10 秒内必须抵达）=====
++ // ===== 二阶段：紫色指定平台（12 秒内必须抵达）=====
+  if(G.purplePad){
+   const pp=G.purplePad;
+@@ -1331,14 +1333,31 @@ try{
+ function saveShop(){ try{ localStorage.setItem(SHOP_KEY,JSON.stringify(SHOP)); }catch(e){} }
+ function bankCoins(){ if(G&&G.runCoins>0){ SHOP.coins+=Math.round(G.runCoins*(player.coinMul||1)); saveShop(); G.runCoins=0; } }
+-// 商店购买：i=0 初始血量 / 1 对BOSS伤害 / 2 跳跃高度 / 3 获得100金币 / 4 返回
++// ==================== 商店（B 方案：无上限，阶梯价格）====================
++// 价格随已购等级指数上涨：血量/跳跃 ×1.12，对BOSS伤害 ×1.15
++// 商店布局：行高大于可视区，列表需要滚动
++const SHOP_ROW=72, SHOP_TOP=118, SHOP_VIEW=380;
++function shopMaxScroll(){ return Math.max(0,6*SHOP_ROW-SHOP_VIEW); }
++function shopRate(i){ return i===1?1.15:1.12; }
++function shopCost(i){
++ const lv=i===0?SHOP.hp:(i===1?SHOP.bossDmg:SHOP.jump);
++ return Math.max(10,Math.round(10*Math.pow(shopRate(i),lv)));
++}
++function shopSpent(i){
++ const lv=i===0?SHOP.hp:(i===1?SHOP.bossDmg:SHOP.jump);
++ let s=0;
++ for(let k=0;k<lv;k++)s+=Math.round(10*Math.pow(shopRate(i),k));
++ return s;
++}
++// 商店购买：i=0 初始血量 / 1 对BOSS伤害 / 2 跳跃高度 / 3 雷盾 / 4 获得100金币 / 5 返回
+ function shopBuy(i){
+   if(i<3){
+-    if(SHOP.coins>=10){
+-      SHOP.coins-=10;
++    const cost=shopCost(i);
++    if(SHOP.coins>=cost){
++      SHOP.coins-=cost;
+       if(i===0)SHOP.hp++;
+       else if(i===1)SHOP.bossDmg++;
+       else SHOP.jump++;
+-      saveShop();SFX.heal();showMsg('购买成功！',1.2);
+-    }else showMsg('金币不足（需 10）',1.2);
++      saveShop();SFX.heal();showMsg('购买成功！下一级 '+shopCost(i)+' 金币',1.4);
++    }else showMsg('金币不足（需 '+cost+'）',1.2);
+   }else if(i===3){
+     if(SHOP.shield>0){ showMsg('已拥有「雷盾」',1.2); }
+@@ -1351,13 +1370,14 @@ function shopBuy(i){
+   }else{ G.state='menu'; }
+ }
+-// 单项重置：等级归零，按每级 10 金币全额退还
++// 单项重置：等级归零，按已花总额全额退还
+ function shopReset(i){
+   const key=i===0?'hp':(i===1?'bossDmg':'jump');
+   const lv=SHOP[key];
+   if(lv<=0){showMsg('该项还没有购买',1.2);return;}
+-  SHOP.coins+=lv*10;
++  const refund=shopSpent(i);
++  SHOP.coins+=refund;
+   SHOP[key]=0;
+   saveShop();SFX.heal();
+-  showMsg('已重置，返还 '+(lv*10)+' 金币',1.4);
++  showMsg('已重置，返还 '+refund+' 金币',1.4);
+ }
+ 
+@@ -1551,11 +1571,18 @@ document.getElementById('music-file-input').addEventListener('change',async e=>{
+ 
+ // ==================== 难度配置 ====================
++// hpMul：玩家初始血量倍率（基础血量 = BASE_HP + 商店加血 + 隐藏关加血）
++// bossMul：BOSS 血量倍率（主线与隐藏 BOSS 都生效）
++const BASE_HP=10;
++// 阿努比斯二阶段：单次吃到的伤害上限
++const ANUBIS_P2_CAP=20;
+ const DIFFS=[
+- {name:'简 单',hp:15,bossMul:1.0,color:'#7fd4ff',desc:'轻松跑酷'},
+- {name:'普 通',hp:10,bossMul:1.0,color:'#8bff9b',desc:'标准挑战'},
+- {name:'困 难',hp:6,bossMul:1.0,color:'#ffd166',desc:'需要技巧'},
+- {name:'地 狱',hp:3,bossMul:1.5,color:'#ff6b9d',desc:'BOSS ×1.5'},
+- {name:'深渊',hp:1,bossMul:2.5,color:'#b06cff',desc:'一击必杀'},
++ {name:'简 单',hpMul:1.25,bossMul:1.0,color:'#7fd4ff',desc:'轻松跑酷'},
++ {name:'普 通',hpMul:1.0,bossMul:1.0,color:'#8bff9b',desc:'标准挑战'},
++ {name:'困 难',hpMul:0.6,bossMul:1.0,color:'#ffd166',desc:'需要技巧'},
++ {name:'地 狱',hpMul:0.3,bossMul:1.5,color:'#ff6b9d',desc:'BOSS ×1.5'},
++ {name:'深渊',hpMul:0.1,bossMul:2.5,color:'#b06cff',desc:'一击必杀'},
+ ];
++// 主线 BOSS 减伤（第一章 20% / 第二章 40% / 第三章 60%；序章与隐藏 BOSS 不吃）
++const MAIN_BOSS_DR={0:0.20,1:0.40,2:0.60};
+ 
+ // ==================== 「降低难度」削弱模式参数 ====================
+@@ -1662,4 +1689,14 @@ const G={
+  purpleCd:0,                    // 紫色平台生成冷却
+  pyramid:null,                  // 金字塔壁（独立对象，不再走 bullets 以免被误清）
++ // ===== 2.1 神话角色机制 =====
++ vineGuards:[],vineT:9,         // 森罗喉之子：藤卫 + 种植计时
++ vinePrisonT:0,                 // 森罗喉之子：藤狱（BOSS 定身/易伤）
++ heat:0,heatT:0,overloadT:0,overloadMul:1,   // 熔核武士：熔核热量 / 过载
++ sandWalls:[],                  // 黄沙法老：滑铲沙墙
++ sandZone:null,                 // 黄沙法老：沙皇之陵领域
++ freezeAllT:0,freezeLayers:0,   // 冰霜女皇：绝对零度
++ abyssClone:null,               // 深渊之主：影分身
++ stance:0,stanceT:8,stanceUsed:[false,false,false,false],stanceSuperT:0,  // 万物归一
++ exT:0,                          // 专属技持续时间
+ };
+ 
+@@ -1679,4 +1716,10 @@ const player={
+  shieldT:0,shieldCd:0,ultCd:0,
+  coyote:0,jumpBuf:0,jumpCut:false,slideDust:0,
++ // ===== 2.1 角色系统 =====
++ mythic:'',            // 神话角色的机制 id：vine / heat / sand / frost / abyss / all
++ immuneTags:[],        // 免疫的伤害来源
++ dmgMulExtra:1,        // 神话被动的额外伤害倍率（实时刷新）
++ hasUndying:false,undyingCd:0,
++ exCd:0,exReady:true,  // 神话专属技 Q
+ };
+ 
+@@ -1756,4 +1799,8 @@ addEventListener('keydown',e=>{
+ addEventListener('keyup',e=>{keys[e.code]=false;});
+ document.addEventListener('contextmenu',e=>e.preventDefault());
++// 2.1：鼠标右键 = 冲刺
++canvas.addEventListener('mousedown',e=>{
++ if(e.button===2){ e.preventDefault(); if(!paused&&(G.state==='run'||G.state==='boss'))doDash(); }
++});
+ 
+ // 触摸按钮
+@@ -1765,4 +1812,5 @@ const btnRight=document.getElementById('btn-right');
+ const btnPause=document.getElementById('btn-pause');
+ const btnDash=document.getElementById('btn-dash');
++const btnEx=document.getElementById('btn-ex');
+ touchCtl.classList.add('show');
+ function pressKey(c){if(!keys[c])justPressed[c]=true;keys[c]=true;}
+@@ -1792,4 +1840,5 @@ bindBtn(btnRight,'ArrowRight');
+ bindBtn(btnPause,'Escape');
+ bindBtn(btnDash,'KeyJ');
++bindBtn(btnEx,'KeyQ');
+ function updateTouchButtons(){
+  const inGame=(G.state==='run'||G.state==='boss');
+@@ -1798,4 +1847,5 @@ function updateTouchButtons(){
+  btnPause.style.display=inGame?'flex':'none';
+  btnDash.style.display=inGame?'flex':'none';
++ if(btnEx)btnEx.style.display=(inGame&&player.mythic)?'flex':'none';
+  const inBoss=(G.state==='boss');
+  btnLeft.style.display=inBoss?'flex':'none';
+@@ -2070,26 +2120,26 @@ const CHARS=[
+  {id:'c6', q:'稀有', name:'疾风忍者',   desc:'速度 +5% · 跳高 +3%',        eff:{spd:0.05,jump:0.03}, art:{h:185,acc:['scarf']}},
+  {id:'c7', q:'稀有', name:'铁壁忍者',   desc:'无敌时间 +0.3s',             eff:{invuln:0.3}, art:{h:215,acc:['armor']}},
+- {id:'c8', q:'稀有', name:'火焰法师',   desc:'火系伤害 +15%',              eff:{elemFire:0.15}, art:{h:20,acc:['flame']}},
+- {id:'c9', q:'稀有', name:'冰霜法师',   desc:'冰系伤害 +15%',              eff:{elemIce:0.15}, art:{h:195,acc:['snow']}},
+- {id:'c10',q:'稀有', name:'雷电流派',   desc:'雷系伤害 +15%',              eff:{elemThunder:0.15}, art:{h:52,acc:['spark']}},
++ {id:'c8', q:'稀有', name:'火焰法师',   desc:'武器伤害 +15%',              eff:{wpnDmg:0.15}, art:{h:20,acc:['flame']}},
++ {id:'c9', q:'稀有', name:'冰霜法师',   desc:'大招伤害 +15%',              eff:{ultDmg:0.15}, art:{h:195,acc:['snow']}},
++ {id:'c10',q:'稀有', name:'雷电流派',   desc:'武器/大招伤害 +10%',         eff:{wpnDmg:0.10,ultDmg:0.10}, art:{h:52,acc:['spark']}},
+  {id:'c11',q:'稀有', name:'弓箭手',     desc:'远程武器 CD -15%',           eff:{wpnCd:0.85}, art:{h:140,acc:['leaf']}},
+  {id:'c12',q:'史诗', name:'影武者',     desc:'冲刺 CD -30%',               eff:{dashCd:0.70}, art:{h:285,acc:['shadow']}},
+  {id:'c13',q:'史诗', name:'炎术士',     desc:'BOSS 战大招 CD -20%',        eff:{ultCd:0.80}, art:{h:25,acc:['flame']}},
+  {id:'c14',q:'史诗', name:'时间法师',   desc:'时停类技能效果 +50%',        eff:{timeMul:0.5}, art:{h:255,acc:['star']}},
+- {id:'c15',q:'史诗', name:'元素师',     desc:'全元素伤害 +20%',            eff:{elemAll:0.20}, art:{h:300,acc:['star','flame']}},
++ {id:'c15',q:'史诗', name:'元素师',     desc:'武器/大招伤害 +20%',         eff:{wpnDmg:0.20,ultDmg:0.20}, art:{h:300,acc:['star','flame']}},
+  {id:'c16',q:'史诗', name:'生命学者',   desc:'每 30 秒自动回 1 血',        eff:{regen30:1}, art:{h:130,acc:['leaf','petal']}},
+  {id:'c17',q:'史诗', name:'金币猎人',   desc:'金币 +50% · 抽奖概率 +3%',   eff:{coin:0.50,luck:0.03}, art:{h:48,acc:['gold']}},
+- {id:'c18',q:'传奇', name:'龙裔',       desc:'对 BOSS 伤害 +30%',          eff:{bossDmg:0.30}, art:{h:110,acc:['horn','armor']}},
+- {id:'c19',q:'传奇', name:'时之守护者', desc:'每关自动复活 1 次（50% 血）',eff:{revive:1}, art:{h:240,acc:['star','scarf']}},
+- {id:'c20',q:'传奇', name:'元素之王',   desc:'全元素 +40% · 全 CD -20%',   eff:{elemAll:0.40,cdAll:0.80}, art:{h:320,acc:['flame','snow','spark']}},
+- {id:'c21',q:'传奇', name:'剑圣',       desc:'武器 CD -40%',               eff:{wpnCd:0.60}, art:{h:210,acc:['scarf','armor']}},
+- {id:'c22',q:'传奇', name:'不灭之躯',   desc:'血量上限 +5',                eff:{maxHp:5}, art:{h:15,acc:['armor']}},
+- {id:'c23',q:'传奇', name:'命运之子',   desc:'每关开始随机获得 1 个 buff', eff:{randBuff:1}, art:{h:330,acc:['star','gold']}},
+- {id:'c24',q:'神话', name:'森罗喉之子', desc:'免疫丛林毒/陷阱 · 四段跳',   eff:{envImmune:1,trapImmune:1,extraJump:1}, art:{h:105,rn:1,acc:['horn','vine','leaf']}},
+- {id:'c25',q:'神话', name:'熔核武士',   desc:'免疫火山火焰 · 落地冲击波伤敌',eff:{envImmune:1,landShock:1}, art:{h:18,rn:1,acc:['horn','flame','armor']}},
+- {id:'c26',q:'神话', name:'黄沙法老',   desc:'免疫沙尘/流沙 · 穿过陷阱无伤',eff:{envImmune:1,trapImmune:1}, art:{h:38,rn:1,acc:['jackal','gold','crown']}},
+- {id:'c27',q:'神话', name:'冰霜女皇',   desc:'免疫冰冻 · 落下时冻结地面',  eff:{envImmune:1,frostLand:1}, art:{h:188,rn:1,acc:['dragon','crystal','crown']}},
+- {id:'c28',q:'神话', name:'深渊之主',   desc:'免疫黑暗/重力反转 · 二段冲刺',eff:{envImmune:1,dash2:1}, art:{h:265,rn:1,acc:['void','crown']}},
+- {id:'c29',q:'神话', name:'万物归一',   desc:'免疫所有环境伤害 · 每 10s 自动放武器',eff:{envImmune:1,autoWpn:10}, art:{h:300,rn:1,acc:['rainbow','halo','star']}}
++ {id:'c18',q:'传奇', name:'龙裔',       desc:'对 BOSS 全部伤害 +30%',      eff:{bossDmg:0.30}, art:{h:110,acc:['horn','armor']}},
++ {id:'c19',q:'传奇', name:'时之守护者', desc:'每关复活 1 次：回 50% 血 + 2.2s 无敌 + 清屏', eff:{revive:1}, art:{h:240,acc:['star','scarf']}},
++ {id:'c20',q:'传奇', name:'元素之王',   desc:'全部伤害 +25% · 武器/大招/冲刺 CD -20%', eff:{dmgAll:0.25,cdAll:0.80}, art:{h:320,acc:['flame','snow','spark']}},
++ {id:'c21',q:'传奇', name:'剑圣',       desc:'武器伤害 +50% · CD -40% · 剑气命中 BOSS 大招 CD -2s', eff:{wpnDmg:0.50,wpnCd:0.60,slashUlt:2}, art:{h:210,acc:['scarf','armor']}},
++ {id:'c22',q:'传奇', name:'不灭之躯',   desc:'每 45s 免死一次（锁 1 血 + 2s 无敌）· 血量上限 +5', eff:{maxHp:5,undying:1}, art:{h:15,acc:['armor']}},
++ {id:'c23',q:'传奇', name:'命运之子',   desc:'最大生命 +15% · 每 25s 触发随机命运事件', eff:{hpPct:0.15,fate:1}, art:{h:330,acc:['star','gold']}},
++ {id:'c24',q:'神话', name:'森罗喉之子', desc:'四段跳 · 藤卫护体 · Q：藤狱', eff:{mythic:'vine',extraJump:1,immune:['vine','spike']}, art:{h:105,rn:1,acc:['horn','vine','leaf']}},
++ {id:'c25',q:'神话', name:'熔核武士',   desc:'火免 · 受伤积攒熔核 · Q：熔核过载', eff:{mythic:'heat',immune:['fire']}, art:{h:18,rn:1,acc:['horn','flame','armor']}},
++ {id:'c26',q:'神话', name:'黄沙法老',   desc:'沙免 · 滑铲留沙墙 · Q：沙皇之陵', eff:{mythic:'sand',immune:['sand','trap']}, art:{h:38,rn:1,acc:['jackal','gold','crown']}},
++ {id:'c27',q:'神话', name:'冰霜女皇',   desc:'冰免 · 命中霜印 · Q：绝对零度', eff:{mythic:'frost',immune:['freeze']}, art:{h:188,rn:1,acc:['dragon','crystal','crown']}},
++ {id:'c28',q:'神话', name:'深渊之主',   desc:'二段冲刺 · 冲刺吞弹回血 · Q：影分身', eff:{mythic:'abyss',dash2:1}, art:{h:265,rn:1,acc:['void','crown']}},
++ {id:'c29',q:'神话', name:'万物归一',   desc:'环境免疫 · 四象轮转 · Q：万象归一', eff:{mythic:'all',immune:['fire','sand','vine','spike'],autoWpn:10}, art:{h:300,rn:1,acc:['rainbow','halo','star']}}
+ ];
+ const WEAPONS=[];   // 第 4 步：武器 40
+@@ -2280,4 +2330,6 @@ function applyCharBuffs(){
+  const e=charEff();
+  const P=player;
++ // 命运之子：最大生命 +15%（先乘百分比，再加固定值）
++ if(e.hpPct)P.maxHp=Math.round((P.maxHp||10)*(1+e.hpPct));
+  P.maxHp=Math.round((P.maxHp||10)+(e.maxHp||0));
+  if(P.hp>P.maxHp)P.hp=P.maxHp;
+@@ -2290,12 +2342,18 @@ function applyCharBuffs(){
+  P.coinBase=1+(e.coin||0); P.coinMul=P.coinBase;
+  P.bossDmgMul=1+(e.bossDmg||0);
+- P.elemFire=1+(e.elemFire||0)+(e.elemAll||0);
+- P.elemIce=1+(e.elemIce||0)+(e.elemAll||0);
+- P.elemThunder=1+(e.elemThunder||0)+(e.elemAll||0);
++ P.wpnDmgMul=1+(e.wpnDmg||0);
++ P.ultDmgMul=1+(e.ultDmg||0);
++ P.slashUltRefund=e.slashUlt||0;
++ P.dmgMulExtra=1+(e.dmgAll||0);
+  P.timeMul=1+(e.timeMul||0);
+  P.maxJumps=MAX_JUMPS+(e.extraJump||0);
+  P.dashMax=(e.dash2?2:1); P.dashLeft=P.dashMax;
+- P.envImmune=!!e.envImmune;
+- P.trapImmune=!!e.trapImmune;
++ // ===== 2.1 神话角色 =====
++ P.mythic=e.mythic||'';
++ P.immuneTags=e.immune?e.immune.slice():[];
++ P.hasUndying=!!e.undying;
++ P.undyingCd=0;
++ P.fate=!!e.fate;
++ P.fateT=25;
+  P.landShock=!!e.landShock;
+  P.frostLand=!!e.frostLand;
+@@ -2304,10 +2362,4 @@ function applyCharBuffs(){
+  P.reviveLeft=e.revive||0;
+  if(e.healStart)P.hp=Math.min(P.maxHp,P.hp+e.healStart);
+- if(e.randBuff){
+-  const b=Math.floor(Math.random()*3);
+-  if(b===0){ P.bossDmgMul+=0.25; showMsg('🎲 命运之子：伤害 +25%',2.0); }
+-  else if(b===1){ P.wpnCdMul*=0.7; P.ultCdBossMul*=0.7; showMsg('🎲 命运之子：冷却 -30%',2.0); }
+-  else { P.maxHp+=2; P.hp+=2; showMsg('🎲 命运之子：血量 +2',2.0); }
+- }
+  applySkinBuffs();
+ }
+@@ -2866,5 +2918,5 @@ function drawGacha(){
+    ctx.fillText((has?it.name:'? ? ?')+'  ['+it.q+']'+(lv>1?('  ★'+lv+'  全属性 +'+Math.round((lv-1)*5)+'%'):''),180,hy+13);
+    ctx.fillStyle=has?'rgba(255,255,255,0.72)':'#332a52';ctx.font='11px "Courier New",monospace';
+-   ctx.fillText(has?(it.desc||''):'未获得 · 招募后解锁完整效果',180,hy+28);
++   ctx.fillText(has?((it.desc||'')+'   （点击卡片装备）'):'未获得 · 招募后解锁完整效果',180,hy+28);
+   }
+   ctx.textAlign='center';
+@@ -3100,5 +3152,5 @@ function loadStage(chapterId,stageId){
+  G.bossTime=0;
+  G.echoPath=[];
+- G.invertCtrlT=0;G.corruptStacks=0;G.corruptHits=0;G.corruptStackT=[];G.rootT=0;G.ctrlLock={jump:0,left:0,right:0,down:0};G.ninjaDarts=[];G.ninjaTornadoes=[];G.ninjaSprints=[];G.ninjaPad=null;
++ G.invertCtrlT=0;G.corruptStacks=0;G.corruptHits=0;G.corruptT=0;G.rootT=0;G.ctrlLock={jump:0,left:0,right:0,down:0};G.ninjaDarts=[];G.ninjaTornadoes=[];G.ninjaSprints=[];G.ninjaPad=null;
+  G.gravityInvertT=0;
+  G.noJumpT=0;
+@@ -3163,5 +3215,5 @@ function loadStage(chapterId,stageId){
+  player.slideTime=0;
+  player.prevDown=false;
+- player.maxHp=diff.hp+SHOP.hp+(stage.bonusHp||0);
++ player.maxHp=Math.max(1,Math.round((BASE_HP+SHOP.hp+(stage.bonusHp||0))*diff.hpMul));
+  player.hp=player.maxHp;
+  applyCharBuffs();
+@@ -3211,4 +3263,13 @@ function loadStage(chapterId,stageId){
+  }
+ 
++ // ===== 2.1 神话机制状态重置 =====
++ G.vineGuards=[];G.vineT=9;G.vinePrisonT=0;
++ G.heat=0;G.heatT=0;G.overloadT=0;G.overloadMul=1;
++ G.sandWalls=[];G.sandZone=null;
++ G.freezeAllT=0;G.freezeLayers=0;
++ G.abyssClone=null;
++ G.stance=0;G.stanceT=8;G.stanceUsed=[false,false,false,false];G.stanceSuperT=0;
++ G.exT=0;
++ player.exCd=0;player.dmgMulExtra=1;
+  paused=false;
+ }
+@@ -3217,5 +3278,13 @@ function loadStage(chapterId,stageId){
+ function doDash(){
+  if(player.dashCd>0||player.dashT>0)return;
+- player.dashCd=DASH_CD*(player.dashCdMul||1);
++ // 深渊之主：二段冲刺（落地/贴绳时补满）
++ if(player.dashMax>1){
++  if(player.dashLeft<=0)return;
++  player.dashLeft--;
++ }
++ let cd=DASH_CD*(player.dashCdMul||1);
++ // 黄沙法老：沙皇之陵领域内冲刺 CD 减半
++ if(G.sandZone&&G.sandZone.t>0&&Math.abs(player.worldX-G.sandZone.x)<G.sandZone.w){ cd*=0.5; }
++ player.dashCd=cd;
+  player.dashT=DASH_TIME;
+  addParticles(player.worldX,player.worldY+player.h/2,14,'#7fd4ff',60,260);
+@@ -3333,4 +3402,6 @@ function updatePlayer(dt){
+  if(p.shieldCd>0)p.shieldCd-=dt;
+  if(p.ultCd>0)p.ultCd-=dt;
++ if(p.exCd>0)p.exCd-=dt;
++ if(p.onGround)p.dashLeft=p.dashMax;
+  if(p.shieldT>0){
+   p.shieldT-=dt;
+@@ -3368,4 +3439,5 @@ function updatePlayer(dt){
+   }
+  }
++ updateMythic(dt);
+  if(G.rootT>0)G.rootT-=dt;
+  if(G.ctrlLock){G.ctrlLock.jump=Math.max(0,G.ctrlLock.jump-dt);G.ctrlLock.left=Math.max(0,G.ctrlLock.left-dt);G.ctrlLock.right=Math.max(0,G.ctrlLock.right-dt);G.ctrlLock.down=Math.max(0,G.ctrlLock.down-dt);}
+@@ -3431,4 +3503,5 @@ function updatePlayer(dt){
+  if(G.freezeT<=0&&(justPressed.KeyJ||justPressed.KeyL))doDash();
+  if(G.freezeT<=0&&justPressed.KeyE)fireSlash();
++ if(justPressed.KeyQ)fireEx();
+  // 雷盾 R（商店购买后可用）
+  if(justPressed.KeyR){
+@@ -3450,5 +3523,5 @@ function updatePlayer(dt){
+   else if(G.boss){
+    G.tornado={x:G.camX-150,y:G.ropeMode?G.ropeY-160:GROUND_Y-220,life:4.8,seg:0,hitCd:0,w:132,h:240};
+-   p.ultCd=45;
++   p.ultCd=45*(p.ultCdBossMul||1);
+    SFX.bossHit(); showMsg('火龙卷 · 出击！',1.0);
+   }
+@@ -3519,5 +3592,6 @@ function updatePlayer(dt){
+     const jv0=JUMP_V[Math.min(p.jumps,MAX_JUMPS)-1]*Math.sqrt(1+0.05*SHOP.jump)
+               *(p.jumpMul==null?1:p.jumpMul)          // 木乃伊：跳跃力削弱
+-              *(G.jumpZoneMul==null?1:G.jumpZoneMul);  // 流沙带：跳跃高度减半
++              *(G.jumpZoneMul==null?1:G.jumpZoneMul)   // 流沙带：跳跃高度减半
++              *(p.jumpExtra||1)*(p.jumpBoost||1);      // 疾风忍者 / 沙皇之陵
+     p.vy=-jv0*gravSign;
+     p.onGround=false;
+@@ -3698,5 +3772,5 @@ function updatePlayer(dt){
+  // ===== 绳索关：掉下绳子 =====
+  if(G.ropeMode&&p.worldY>GROUND_Y+40){
+-  if(p.invuln<=0)hurtPlayer();
++  if(p.invuln<=0)hurtPlayer(false,1,'fall');
+   p.invuln=Math.max(p.invuln,1.4);
+   let gap=null;
+@@ -3720,5 +3794,5 @@ function updatePlayer(dt){
+    if(p.worldX>o.x-180&&p.worldX<o.x+o.w+180){pit=o;break;}
+   }
+-  if(p.invuln<=0)hurtPlayer();
++  if(p.invuln<=0)hurtPlayer(false,1,hazardTag(pit?pit.type:'pit'));
+   p.invuln=Math.max(p.invuln,1.4);
+   if(p.sliding){p.sliding=false;p.slideTime=0;p.h=PLAYER_H;}
+@@ -3733,5 +3807,5 @@ function updatePlayer(dt){
+  // ===== 浮空关卡：掉下浮岛 → 扣血 + 回上一个平台 =====
+  if(G.floatMode&&p.worldY>GROUND_Y+180){
+-  if(p.invuln<=0){hurtPlayer();p.invuln=Math.max(p.invuln,inBossFight()?BOSS_INVULN_TIME:1.4);}
++  if(p.invuln<=0){hurtPlayer(false,1,'fall');p.invuln=Math.max(p.invuln,inBossFight()?BOSS_INVULN_TIME:1.4);}
+   let last=null;
+   for(const pl of G.platforms){ if(pl.x+pl.w< p.worldX+40){ if(!last||pl.x>last.x)last=pl; } }
+@@ -3792,17 +3866,64 @@ function updatePlayer(dt){
+ const CORRUPT_DURS=[24,16,8];   // 第 1/2/3 层腐化各持续秒数（层数越低越久）
+ const CORRUPT_NEED=5;           // 每累计 5 次受击叠 1 层
++// 单计时器模型：每次叠层 / 掉层，都把计时器设为「当前层数」的满时长
++// （旧写法三层各自计时，3→1 层时最后可能只剩 8 秒）
+ function gainCorruptStack(){
+- G.corruptStackT=G.corruptStackT||[];
+- if(G.corruptStackT.length>=3){                 // 已满 3 层：按 3 层时长刷新最早要消失的一层
+-  let mi=0; for(let i=1;i<G.corruptStackT.length;i++) if(G.corruptStackT[i]<G.corruptStackT[mi]) mi=i;
+-  G.corruptStackT[mi]=CORRUPT_DURS[2];
+- } else G.corruptStackT.push(CORRUPT_DURS[Math.min(G.corruptStackT.length,2)]);
+- G.corruptStacks=G.corruptStackT.length;
++ const stacks=Math.min(3,(G.corruptStacks||0)+1);
++ G.corruptStacks=stacks;
++ G.corruptT=CORRUPT_DURS[stacks-1];
++}
++// ==================== 角色免疫 / 护盾（按伤害来源）====================
++// 伤害来源 tag：vine 藤蔓 / spike 地刺 / fire 火焰 / sand 沙尘 / enemy 小怪 / bullet 弹幕 / fall 坠落
++function isImmuneTo(src){
++ const list=player.immuneTags;
++ if(!list||!list.length)return false;
++ return list.indexOf(src)>=0;
++}
++// 障碍/地形 → 伤害来源 tag
++function hazardTag(t){
++ switch(t){
++  case 'spike': case 'ceiling': case 'ropeSpike': case 'trapSpike':
++   return 'spike';
++  case 'tripVine': case 'parasite': case 'parasiteSpawn': case 'trip':
++   return 'vine';
++  case 'vent': case 'lavaPool': case 'rockfall': case 'magma': case 'ventFire': case 'lava':
++   return 'fire';
++  case 'quicksand': case 'sandVeil': case 'sunBurn': case 'sandPillar': case 'fragileRock':
++  case 'mirageChest': case 'mirageFloor': case 'sandWall':
++   return 'sand';
++  default:
++   return 'enemy';
++ }
++}
++function mythicAbsorbHit(src){
++ // 森罗喉之子：藤卫替你挡一次伤害
++ if(player.mythic==='vine'&&G.vineGuards&&G.vineGuards.length){
++  const g=G.vineGuards.pop();
++  addParticles(g.x,g.y,18,'#7fd45a',80,220);
++  G.shake=Math.max(G.shake,6);
++  showMsg('🌿 藤卫挡下了一击（剩余 '+G.vineGuards.length+' 株）',1.2);
++  return true;
++ }
++ // 黄沙法老：沙墙挡弹幕
++ if(player.mythic==='sand'&&G.sandWalls&&G.sandWalls.length&&(src==='bullet'||src==='boss')){
++  const w=G.sandWalls.pop();
++  addParticles(w.x,w.y,16,'#edc684',70,200);
++  showMsg('🧱 沙墙挡住了弹幕',1.0);
++  return true;
++ }
++ return false;
+ }
+ // ==================== 受伤 ====================
+-function hurtPlayer(force){
++function hurtPlayer(force,dmg,src){
+  if(cheatMode&&!force)return;
+  const p=player;
+  if(p.invuln>0&&!force)return;
++ src=src||'hit';
++ if(!inBossFight()&&!force&&isImmuneTo(src)){
++  p.invuln=0.25;
++  addParticles(p.worldX+16,p.worldY+p.h/2,8,'#bfe8ff',40,160);
++  return;
++ }
++ if(!force&&mythicAbsorbHit(src))return;
+  // —— 腐化叠伤（仅帕托斯战斗生效；每层独立倒计时）——
+  const corruptOn=!!(G.boss&&G.boss.kind==='pathos');
+@@ -3812,11 +3933,11 @@ function hurtPlayer(force){
+   if(G.corruptHits>=CORRUPT_NEED){ G.corruptHits-=CORRUPT_NEED; gainCorruptStack(); }
+  }
+- let dmg=1+(corruptOn?(G.corruptStacks||0):0);
++ let amount=(dmg==null?1:dmg)+(corruptOn?(G.corruptStacks||0):0);
+  if(G.pathosSymbio>0){
+-   dmg=1;
++   amount=1;
+    if(G.boss&&G.boss.kind==='pathos'){ G.boss.hp=Math.min(G.boss.maxHp,G.boss.hp+20); addParticles(G.boss.x+G.boss.w/2,G.boss.y+G.boss.h/2,14,'#ffd166',60,200); }
+  }
+  // —— 环境免疫（神话角色被动）：跑图中的陷阱/毒/火焰/流沙/沙尘一律免疫 ——
+- if(player.envImmune&&!inBossFight()&&!force){ p.invuln=0.35; return; }
++ if(player.mythic==='heat'&&!force){ G.heat=Math.min(5,(G.heat||0)+1); G.heatT=8; }
+  // —— 克罗诺斯三阶段：每次伤害 50% 概率翻倍（一次 2 滴血）——
+  if(G.boss&&G.boss.kind==='chronos'&&(G.boss.phase||1)>=3&&Math.random()<0.5){
+@@ -3826,6 +3947,6 @@ function hurtPlayer(force){
+   showMsg('⏱ 时序暴击！双倍伤害 + 定身 1.5s',1.4);
+  }
+- p.hp-=dmg;
+- G.hpLost+=dmg;
++ p.hp-=amount;
++ G.hpLost+=amount;
+  p.invuln=(inBossFight()?BOSS_INVULN_TIME:INVULN_TIME)+(player.invulnBonus||0);
+  // —— 伊莉斯二阶段：40% 概率让玩家僵直 0.8s + 移速 -30% 持续 4s ——
+@@ -3845,9 +3966,18 @@ function hurtPlayer(force){
+    return;
+   }
++ // —— 不灭之躯：每 45s 一次免死，锁定 1 血 + 2s 无敌 ——
++ if(player.undyingCd<=0&&player.hasUndying){
++  player.undyingCd=45;
++  p.hp=1; p.invuln=Math.max(p.invuln,2.0);
++  G.shake=22;
++  addParticles(p.worldX+16,p.worldY+p.h/2,32,'#ffd166',140,340);
++  showMsg('🛡 不灭之躯 · 免死（45s 冷却）',2.2);
++  SFX.heal(); return;
++ }
+   // —— 时之守护者：每关自动复活 1 次（50% 血）——
+   if(player.reviveLeft>0){
+    player.reviveLeft--;
+    p.hp=Math.max(1,Math.round(p.maxHp*0.5));
+-   p.invuln=2.2; G.shake=22;
++   p.invuln=2.2; G.shake=22; G.bullets=[];
+    addParticles(p.worldX+16,p.worldY+p.h/2,34,'#7fd4ff',150,360);
+    showMsg('🕰 时之守护！自动复活（50% 血）',2.4);
+@@ -4186,24 +4316,4 @@ function makeHazard(type,x){
+ }
+ 
+-// ==================== 障碍生成（防堵死）====================
+-function canPlace(newO){
+- const gap=60;
+- for(const o of G.obstacles){
+-  if(o.dead)continue;
+-  // 同层不重叠
+-  if(newO.x<o.x+(o.w||0)+gap&&newO.x+(newO.w||0)+gap>o.x){
+-   const groundTypes=['spike','crate','bar','pit','target','phaseWall','foldTrack','parasite'];
+-   const airTypes=['echo','witch','ronin','diver','ceiling','fakeCoin'];
+-   const oIsGround=groundTypes.includes(o.type);
+-   const nIsGround=groundTypes.includes(newO.type);
+-   const oIsAir=airTypes.includes(o.type);
+-   const nIsAir=airTypes.includes(newO.type);
+-   if(oIsGround&&nIsGround)return false;
+-   if(oIsAir&&nIsAir)return false;
+-  }
+- }
+- return true;
+-}
+-
+ // ==================== 障碍生成（含无解板互斥）====================
+ // 每个障碍带 tag：'ground'（地面）/ 'air'（空中）/ 'mustJump'（必须跳）/ 'mustSlide'（必须滑）
+@@ -4714,5 +4824,5 @@ function updateObstacles(dt){
+   addParticles(o.x+o.w/2,o.y+o.h/2,20,'#ff3355',90,300);
+   addParticles(player.worldX,player.worldY+player.h/2,10,'#ff3355',60,200);
+-  hurtPlayer();
++  hurtPlayer(false,1,hazardTag(o.type));
+   o.dead=true;
+  }
+@@ -4784,5 +4894,5 @@ function updateObstacles(dt){
+   const pr3=playerRect();
+   if(rectsOverlap(pr3,{x:bo.x-9,y:bo.y-9,w:18,h:18})){
+-   hurtPlayer();o.bolts.splice(bi,1);continue;
++   hurtPlayer(false,1,hazardTag(o.type));o.bolts.splice(bi,1);continue;
+   }
+   const bsx=bo.x-G.camX,bsy=bo.y+G.camY;
+@@ -4979,5 +5089,5 @@ function updateObstacles(dt){
+     bo.x+=bo.vx*dt;bo.y+=bo.vy*dt;bo.rot+=dt*12;
+     if(rectsOverlap(playerRect(),{x:bo.x-9,y:bo.y-9,w:18,h:18})){
+-     hurtPlayer();o.bolts.splice(bi,1);continue;
++     hurtPlayer(false,1,hazardTag(o.type));o.bolts.splice(bi,1);continue;
+     }
+     const bxx=bo.x-G.camX,byy=bo.y+G.camY;
+@@ -5010,5 +5120,5 @@ function updateObstacles(dt){
+       fr={x:o.x+o.w/2-16,y:GROUND_Y-MAGMA_H,w:32,h:MAGMA_H};
+     }
+-    if(fr&&rectsOverlap(playerRect(),fr))hurtPlayer();
++    if(fr&&rectsOverlap(playerRect(),fr))hurtPlayer(false,1,hazardTag(o.type));
+    }
+    if(G.verticalMode&&(o.y+G.camY)>H+420)o.dead=true;
+@@ -5042,5 +5152,5 @@ function updateObstacles(dt){
+    if(o.erupting&&crustSurfaceY()===null){
+     const fr={x:o.x+o.w/2-17,y:GROUND_Y-VENT_H,w:34,h:VENT_H};
+-    if(rectsOverlap(playerRect(),fr))hurtPlayer();
++    if(rectsOverlap(playerRect(),fr))hurtPlayer(false,1,hazardTag(o.type));
+    }
+   }
+@@ -5059,5 +5169,5 @@ function updateObstacles(dt){
+      SFX.spike();
+     }
+-    if(rectsOverlap(playerRect(),{x:o.x,y:o.y,w:o.w,h:o.h}))hurtPlayer();
++    if(rectsOverlap(playerRect(),{x:o.x,y:o.y,w:o.w,h:o.h}))hurtPlayer(false,1,hazardTag(o.type));
+    }else{
+     o.t+=dt;
+@@ -5259,5 +5369,5 @@ function checkCollisions(){
+      o.lane!==(player.ropeSide===1?'top':'bottom'))continue;   // 绳索：只判同侧
+   if(o.type==='ropeSpike'||o.type==='ropeBlock'||o.type==='ropeHang'||o.type==='ropeHangLong'){
+-   if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){o.hit=true;hurtPlayer();}
++   if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){o.hit=true;hurtPlayer(false,1,hazardTag(o.type));}
+    continue;
+   }
+@@ -5271,5 +5381,5 @@ function checkCollisions(){
+   // ===== 火山小怪：接触扣血（火蝙蝠本体不再扣血，只有火球会；避免跳起的玩家无辜掉血）=====
+   if(o.type==='magma'||o.type==='ash'){
+-   if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h}))hurtPlayer();
++   if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h}))hurtPlayer(false,1,hazardTag(o.type));
+    continue;
+   }
+@@ -5281,5 +5391,5 @@ function checkCollisions(){
+    if(solid&&rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+     o.hit=true;
+-    hurtPlayer();
++    hurtPlayer(false,1,hazardTag(o.type));
+    }
+    continue;
+@@ -5289,9 +5399,9 @@ function checkCollisions(){
+   if(o.type==='ceiling'){
+    if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+-    o.hit=true;hurtPlayer();continue;
++    o.hit=true;hurtPlayer(false,1,hazardTag(o.type));continue;
+    }
+    for(const s of o.spikes){
+     if(rectsOverlap(pr,{x:s.x-8,y:s.y,w:16,h:34})){
+-     o.hit=true;hurtPlayer();break;
++     o.hit=true;hurtPlayer(false,1,hazardTag(o.type));break;
+     }
+    }
+@@ -5302,5 +5412,5 @@ function checkCollisions(){
+   if(o.type==='ronin'){
+    if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+-    o.hit=true;hurtPlayer();continue;
++    o.hit=true;hurtPlayer(false,1,hazardTag(o.type));continue;
+    }
+    for(let ai=o.arrows.length-1;ai>=0;ai--){
+@@ -5308,5 +5418,5 @@ function checkCollisions(){
+     if(rectsOverlap(pr,{x:a.x-10,y:a.y-5,w:20,h:10})){
+      o.arrows.splice(ai,1);
+-     hurtPlayer();
++     hurtPlayer(false,1,hazardTag(o.type));
+      break;
+     }
+@@ -5318,9 +5428,9 @@ function checkCollisions(){
+   if(o.type==='target'){
+    if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+-    o.hit=true;hurtPlayer();continue;
++    o.hit=true;hurtPlayer(false,1,hazardTag(o.type));continue;
+    }
+    for(const a of o.arrows){
+     if(rectsOverlap(pr,{x:a.x-22,y:a.y-4,w:44,h:8})){
+-     o.hit=true;hurtPlayer();break;
++     o.hit=true;hurtPlayer(false,1,hazardTag(o.type));break;
+     }
+    }
+@@ -5348,5 +5458,5 @@ function checkCollisions(){
+    if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+     o.hit=true;
+-    hurtPlayer();
++    hurtPlayer(false,1,hazardTag(o.type));
+     G.noJumpT=Math.max(G.noJumpT,0.8);
+     showMsg('🌿 被藤蔓缠住！0.8 秒不能跳',1.2);
+@@ -5368,5 +5478,5 @@ function checkCollisions(){
+     if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+      o.dead=true;
+-     hurtPlayer();
++     hurtPlayer(false,1,hazardTag(o.type));
+     }
+    }else{
+@@ -5384,5 +5494,5 @@ function checkCollisions(){
+    if(rectsOverlap(pr,{x:o.x-15,y:o.y-15,w:30,h:30})){
+     o.dead=true;
+-    hurtPlayer();
++    hurtPlayer(false,1,hazardTag(o.type));
+    }
+    continue;
+@@ -5398,5 +5508,5 @@ function checkCollisions(){
+   if(rectsOverlap(pr,orect)){
+    o.hit=true;
+-   hurtPlayer();
++   hurtPlayer(false,1,hazardTag(o.type));
+   }
+  }
+@@ -8648,9 +8758,13 @@ function updatePathos(dt){
+  if(G.boss.invulnT>0)G.boss.invulnT=Math.max(0,G.boss.invulnT-dt);
+  if(G.boss.transT>0)G.boss.transT=Math.max(0,G.boss.transT-dt);
+- // 腐化逐层独立消退
+- if(G.corruptStackT&&G.corruptStackT.length){
+-  for(let i=G.corruptStackT.length-1;i>=0;i--){ G.corruptStackT[i]-=dt; if(G.corruptStackT[i]<=0)G.corruptStackT.splice(i,1); }
+-  G.corruptStacks=G.corruptStackT.length;
+-  if(G.corruptStacks===0)G.corruptHits=0;
++ // 腐化：层数下降后，剩余层重置为该层满时长（1层24s / 2层16s / 3层8s）
++ if((G.corruptStacks||0)>0){
++  const cur=(G.corruptT==null)?CORRUPT_DURS[G.corruptStacks-1]:G.corruptT;
++  G.corruptT=cur-dt;
++  if(G.corruptT<=0){
++   G.corruptStacks--;
++   if(G.corruptStacks>0)G.corruptT=CORRUPT_DURS[G.corruptStacks-1];
++   else { G.corruptT=0; G.corruptHits=0; }
++  }
+  }
+  for(let i=G.pathosPlants.length-1;i>=0;i--){
+@@ -8760,5 +8874,5 @@ function drawPathosFx(){
+  if(G.boss&&G.boss.kind==='pathos'){
+   const hx=G.boss.x+G.boss.w/2-G.camX, hy=G.boss.y+(G.camY||0)-16;
+-  const arr=G.corruptStackT||[], nextT=arr.length?Math.min.apply(null,arr):0;
++  const nextT=G.corruptT||0;
+   const sTxt='腐化 ×'+G.corruptStacks+'   '+nextT.toFixed(1)+'s';
+   ctx.save();
+@@ -9213,5 +9327,5 @@ function irisSkill(b,mode,bx,by,mul){
+     G.bullets.push({type:'ball',x:bx+Math.cos(a)*40,y:by+Math.sin(a)*50,
+      vx:Math.cos(a)*200,vy:Math.sin(a)*200,r:10,life:5.5,
+-     color:'#e0c8ff',frag:true,softHome:1.0});
++     color:'#e0c8ff',frag:true,softHome:1.0,dmg:2});
+    });
+   }
+@@ -9254,5 +9368,5 @@ function irisCopySlash(b,sx,sy){
+  G.bullets.push({type:'ball',x:ox,y:oy,
+   vx:(P.worldX>ox?-1:1)*720,vy:0,r:12,life:3,
+-  color:'#ffffff',irisSlash:true});
++ color:'#ffffff',irisSlash:true,dmg:2});
+  addParticles(ox,oy,18,'#ffffff',110,300);
+  SFX.dash();
+@@ -9347,5 +9461,5 @@ function updateIris(b,dt){
+      break;
+     }else{
+-     if(player.invuln<=0)hurtPlayer();
++     if(player.invuln<=0)hurtPlayer(false,2,'bullet');
+      addParticles(cp.x+cp.w/2,cp.y+cp.h/2,18,'#8a7ab8',80,240);
+      showMsg('💀 是镜像！找眼睛闪烁的真身',1.4);
+@@ -9398,5 +9512,5 @@ function updateIris(b,dt){
+   const pl=playerRect();
+   if(rectsOverlap(pl,{x:ls.x-14,y:ls.y-14,w:28,h:28})&&player.invuln<=0){
+-   hurtPlayer();
++   hurtPlayer(false,2,'bullet');
+    addParticles(ls.x,ls.y,14,'#bffcff',100,280);
+   }
+@@ -9652,4 +9766,29 @@ function bossArtPathos(b,bx,by,c,A){
+ }
+ 
++// ==================== BOSS 难度评分（基准：影·武士将军 = 1.0）====================
++// 评分口径（普通难度）：血量 / 阶段数 / 伤害点数 / 机制数量 / 容错率，将军 = 1.0 为基准
++const BOSS_DIFF_SCORE={
++ '-1:4':1.0,   // 序章决战 · 影·武士将军（基准）
++ '-1:5':1.9,   // 隐藏 · 镇狱幽魇
++ '-1:6':2.7,   // 隐藏 · 忍者大师·影
++ '0:5':1.5,    // 1-6 森罗喉
++ '0:6':2.9,    // 隐藏 · 克罗诺斯
++ '1:5':2.2,    // 2-6 熔火魔君
++ '1:6':3.3,    // 隐藏 · 伊莉丝
++ '2:5':3.0,    // 3-6 阿努比斯
++ '2:6':3.5     // 隐藏 · 帕托斯
++};
++function bossScore(chapterId,stageId){
++ const v=BOSS_DIFF_SCORE[chapterId+':'+stageId];
++ if(v!=null)return v;
++ // 兜底：按 bossKind 兜底（以后新增关卡忘了登记也能显示）
++ const st=(chapterOf(chapterId).stages||[])[stageId]||{};
++ if(st.bossKind==='zhenyu')return 1.9;
++ if(st.bossKind==='ninja')return 2.7;
++ if(st.bossKind==='chronos')return 2.9;
++ if(st.bossKind==='iris')return 3.3;
++ if(st.bossKind==='pathos')return 3.5;
++ return st.hasBoss?2.0:null;
++}
+ // ==================== BOSS 系统 ====================
+ function startBoss(){
+@@ -9657,7 +9796,8 @@ function startBoss(){
+  const stage=G.stageConfig;
+  // 正常：章节设定血量（序章将军 200）；削弱模式 ×0.5 → 100
++ // 地狱 ×1.5 / 深渊 ×2.5：主线与隐藏 BOSS 都吃
++ const bossMul=DIFFS[G.difficulty].bossMul*(G.easyMode?EASY_BOSS_MUL:1);
+  const baseHp=(stage.bossHp)||200;
+- const hp=Math.max(20,Math.round(
+-   baseHp*DIFFS[G.difficulty].bossMul*(G.easyMode?EASY_BOSS_MUL:1)));
++ const hp=Math.max(20,Math.round(baseHp*bossMul));
+  G.state='boss';
+  G.bossTriggered=true;
+@@ -9702,5 +9842,5 @@ function startBoss(){
+  G.timers=[];
+  G.pathosPlants=[];G.bugSwarm=[];G.corruptGround=[];G.ninjaDarts=[];G.ninjaTornadoes=[];G.ninjaSprints=[];G.ninjaPad=null;
+- G.corruptStacks=0;G.corruptHits=0;G.corruptStackT=[];G.parasiteT=0;G.sporeT=0;G.pathosSymbio=0;G.rootT=0;
++ G.corruptStacks=0;G.corruptHits=0;G.corruptT=0;G.parasiteT=0;G.sporeT=0;G.pathosSymbio=0;G.rootT=0;
+  G.ctrlLock={jump:0,left:0,right:0,down:0};G.bugDmgAcc=0;
+  G.bossStartTime=G.t;
+@@ -9748,11 +9888,13 @@ function startBoss(){
+   G.boss.attacks=HID.attacks;
+   G.boss.chapterId=ch.id;
+-  G.boss.chronosPhases=HID.phases;
+-  G.boss.irisPhases=HID.phases;
+-  G.boss.pathosPhases=HID.phases;
++  // 隐藏 BOSS 同样吃 1.5/2.5 难度加成：按倍率缩放每个阶段的血量（不能直接改 HIDDEN_BOSS 里的数组）
++  const scaledPhases=HID.phases.map(function(v){return Math.max(10,Math.round(v*bossMul));});
++  G.boss.chronosPhases=scaledPhases;
++  G.boss.irisPhases=scaledPhases;
++  G.boss.pathosPhases=scaledPhases;
+   G.boss.invulnT=0; G.boss.recent=[]; G.boss.minis=[]; G.boss.copyQ=[];
+-  G.boss.totalHp=HID.phases.reduce((a,b)=>a+b,0);
+-  G.boss.maxHp=HID.phases[0];
+-  G.boss.hp=HID.phases[0];
++  G.boss.totalHp=scaledPhases.reduce(function(a,b){return a+b;},0);
++  G.boss.maxHp=scaledPhases[0];
++  G.boss.hp=scaledPhases[0];
+   G.boss.phase=1;
+   if(G.boss.kind==='ninja'){
+@@ -9762,5 +9904,5 @@ function startBoss(){
+    G.boss.totalHp=60; G.boss.maxHp=60; G.boss.hp=60;
+    G.boss.dr=0; G.boss.name='忍者 · 学徒';
+-   G.boss.padTimer=9e9; G.boss.ninjaPhases=HID.phases;
++   G.boss.padTimer=9e9; G.boss.ninjaPhases=scaledPhases;
+    G.ninjaDarts=[]; G.ninjaTornadoes=[]; G.ninjaSprints=[]; G.ninjaPad=null;
+   }
+@@ -9777,5 +9919,9 @@ function startBoss(){
+   G.anubisLaser=0;
+  }
+- G.banner='BOSS · '+(isZhenyu?'镇狱幽魇':(HID?('🔮 '+HID.name):ch.bossName));
++ // ===== 主线 BOSS 减伤：第一章 20% / 第二章 40% / 第三章 60%（序章与隐藏 BOSS 不吃）=====
++ G.boss.mainDr=0;
++ if(!HID&&!isZhenyu&&!stage.hiddenBoss&&MAIN_BOSS_DR[ch.id]!=null)G.boss.mainDr=MAIN_BOSS_DR[ch.id];
++ G.boss.diffScore=bossScore(ch.id,G.stageId);
++ G.banner='BOSS · '+(isZhenyu?'镇狱幽魇':(HID?('🔮 '+HID.name):ch.bossName))+(G.boss.diffScore!=null?('   难度 '+G.boss.diffScore.toFixed(1)):'');
+  G.bannerT=2.2;
+  G.shake=20;
+@@ -9859,4 +10005,6 @@ function bossAttack(ox,oy){
+  const b=G.boss;
+  if(!b)return;
++ // 神话控制：绝对零度 / 藤狱期间 BOSS 完全停手
++ if(G.freezeAllT>0||G.vinePrisonT>0)return;
+  if(G.bullets.length>42)return;
+  b.cd=b.cd||{};
+@@ -9866,5 +10014,5 @@ function bossAttack(ox,oy){
+  const modes=(b.attacks||['basic']).slice();
+  // 克罗诺斯：时间回溯权重 ×2（玩家反馈触发太少）
+- if(b.kind==='chronos'&&b.phase<3)modes.push('cRewind');
++ if(b.kind==='chronos'){ modes.push('cRewind'); if(b.phase>=3)modes.push('cRewind'); }   // 三阶段回溯权重再 ×2
+  const ok=modes.filter(m=>{
+   if(b.kind==='iris'&&m==='iBreak')return false;   // iBreak 强制分裂 → 一阶段绝不能被它提前打进二阶段
+@@ -9890,5 +10038,5 @@ function bossAttack(ox,oy){
+  // 克罗诺斯第二阶段：所有技能 CD 减半（永恒时刻除外，永远 60 秒一次）
+  if(b.kind==='chronos'&&b.phase>=2&&mode!=='cEternal')cdv*=0.75;
+- if(b.kind==='chronos'&&mode==='cRewind'&&b.phase>=3)cdv=12;
++ if(b.kind==='chronos'&&mode==='cRewind'&&b.phase>=3)cdv=8;   // 三阶段回血更频繁
+   if(b.kind==='pathos'&&b.phase>=3&&mode!=='pRegrow')cdv*=0.75;
+   if(b.kind==='pathos'&&mode==='pRegrow'&&b.phase>=3)cdv=16;
+@@ -10204,5 +10352,5 @@ function bossAttack(ox,oy){
+      w:46,maxH:200+Math.random()*50,h:0,
+      t:0,warnT:0.7,holdT:0.6,
+-     life:2.4,color:'#ff8b3d'
++     life:2.4,color:'#ff8b3d',dmg:2
+     });
+    });
+@@ -10223,5 +10371,5 @@ function bossAttack(ox,oy){
+      type:'fire_rain',x:tx,y:-30,
+      vx:0,vy:420,r:13,life:4,
+-     color:'#ffb703',screenWave:true
++     color:'#ffb703',screenWave:true,dmg:2
+     });
+    });
+@@ -10253,5 +10401,5 @@ function bossAttack(ox,oy){
+    vx:-330,vy:0,
+    w:58,h:118,life:6,color:'#ff6b3d',
+-   screenWave:true
++   screenWave:true,dmg:2
+   });
+  }
+@@ -10273,5 +10421,5 @@ function bossAttack(ox,oy){
+      vx:0,vy:760,r:26,life:5,
+      targetY:GROUND_Y-20,color:'#ff8b3d',
+-     screenWave:true
++     screenWave:true,dmg:2
+     });
+    });
+@@ -10296,5 +10444,5 @@ function bossAttack(ox,oy){
+     G.bullets.push({type:'fire_rain',x:tx,y:-30,
+                     vx:0,vy:400,r:12,life:4,
+-                    color:'#ffb703',screenWave:true});
++                    color:'#ffb703',screenWave:true,dmg:2});
+    });
+   }
+@@ -10349,5 +10497,5 @@ function bossAttack(ox,oy){
+      type:'boulder',x:G.camX+W+70,y:GROUND_Y-34,
+      vx:-415,vy:0,w:68,h:68,r:34,rot:0,life:7,
+-     color:'#7a4a24',screenWave:true
++     color:'#7a4a24',screenWave:true,dmg:2
+     });
+    });
+@@ -10369,5 +10517,5 @@ function bossAttack(ox,oy){
+    const w=makeEnemy('worm',0);
+    if(w){
+-    w.x=player.worldX+120+i*230; w.surfY=GROUND_Y;
++    w.x=player.worldX+120+i*230; w.surfY=GROUND_Y; w.dmg=3;
+     w.burstT=1.2+i*0.12;
+     G.obstacles.push(w);
+@@ -10408,5 +10556,5 @@ function bossAttack(ox,oy){
+     if(!G.boss)return;
+     G.bullets.push({type:'ball',x:bx,y:by-40+i*40,
+-                    vx:-300-i*40,vy:-140+i*90,r:9,life:4,color:'#c9924a'});
++                    vx:-300-i*40,vy:-140+i*90,r:9,life:4,color:'#c9924a',dmg:2});
+    });
+   }
+@@ -10449,5 +10597,5 @@ function bossAttack(ox,oy){
+     if(!G.boss)return;
+     G.bullets.push({type:'ball',x:G.camX+W,y:GROUND_Y-60-Math.random()*170,
+-                    vx:-340,vy:0,r:10,life:4,color:'#edc684'});
++                    vx:-340,vy:0,r:10,life:4,color:'#edc684',dmg:2});
+    });
+   }
+@@ -10483,4 +10631,9 @@ function updateBoss(dt){
+  b.t+=dt;
+  if(b.hitFlash>0)b.hitFlash-=dt;
++ // ===== 2.1 神话控制：霜印 / 藤狱 / 沙域 =====
++ if(b.freezeT>0)b.freezeT-=dt;
++ if(G.vinePrisonT>0)G.vinePrisonT-=dt;
++ if(G.freezeAllT>0||G.vinePrisonT>0)b.attackTimer+=dt*1.5;
++ if(G.sandZone&&G.sandZone.t>0)b.attackTimer+=dt*0.5;
+ 
+  // 冲刺：到最左就停，然后回归站位（修复「越走越左 + 右侧空气墙」）
+@@ -10564,4 +10717,6 @@ function updateBoss(dt){
+  for(let i=G.bullets.length-1;i>=0;i--){
+   const bl=G.bullets[i];
++  // 绝对零度：全场冻结期间弹幕悬停
++  if(G.freezeAllT>0)continue;
+ 
+   // ===== 激光预警：只倒计时，不造成伤害 =====
+@@ -10575,5 +10730,5 @@ function updateBoss(dt){
+    bl.life-=dt;
+    const lrect={x:bl.x-bl.w/2+4,y:0,w:bl.w-8,h:GROUND_Y};
+-   if(rectsOverlap(pr,lrect))hurtPlayer();
++   if(rectsOverlap(pr,lrect))hurtPlayer(false,bl.dmg||1,'bullet');
+    if(bl.life<=0)G.bullets.splice(i,1);
+    continue;
+@@ -10626,5 +10781,5 @@ function updateBoss(dt){
+   if(bl.type==='lava_wave'){
+    const lr={x:bl.x-bl.w/2,y:GROUND_Y-bl.h,w:bl.w,h:bl.h};
+-   if(rectsOverlap(pr,lr))hurtPlayer();
++   if(rectsOverlap(pr,lr))hurtPlayer(false,bl.dmg||1,'bullet');
+    if(bl.x<G.camX-220){G.bullets.splice(i,1);continue;}
+   }
+@@ -10656,5 +10811,5 @@ function updateBoss(dt){
+    bl.rot=(bl.rot||0)-bl.vx*dt/30;
+    const br={x:bl.x-bl.r*0.78,y:bl.y-bl.r*0.78,w:bl.r*1.56,h:bl.r*1.56};
+-   if(rectsOverlap(pr,br))hurtPlayer();
++   if(rectsOverlap(pr,br))hurtPlayer(false,bl.dmg||1,'bullet');
+    if(bl.x<G.camX-260){G.bullets.splice(i,1);continue;}
+   }
+@@ -10670,5 +10825,5 @@ function updateBoss(dt){
+    if(bl.h>12){
+     const rr={x:bl.x-bl.w/2+4,y:GROUND_Y-bl.h,w:bl.w-8,h:bl.h};
+-    if(rectsOverlap(pr,rr))hurtPlayer();
++    if(rectsOverlap(pr,rr))hurtPlayer(false,bl.dmg||1,'bullet');
+    }
+    continue;
+@@ -10682,5 +10837,5 @@ function updateBoss(dt){
+    if(rectsOverlap(pr,tr)){
+     G.stunT=1.8;
+-    hurtPlayer();
++    hurtPlayer(false,bl.dmg||1,'bullet');
+     G.shake=Math.max(G.shake,18);
+     addParticles(bl.x,bl.y,30,'#7fff8b',120,340);
+@@ -10716,5 +10871,5 @@ function updateBoss(dt){
+    else rrect={x:bl.x-bl.w/2+4,y:0,w:bl.w-8,h:H};
+    const overlap=rectsOverlap(pr,rrect);
+-   if(overlap&&!bl.hit){hurtPlayer();bl.hit=true;}   // 一次接触只扣一次血
++   if(overlap&&!bl.hit){hurtPlayer(false,bl.dmg||1,'bullet');bl.hit=true;}   // 一次接触只扣一次血
+    if(!overlap)bl.hit=false;                         // 离开后再次接触才会再结算
+    if(bl.life<=0)G.bullets.splice(i,1);
+@@ -10732,5 +10887,5 @@ function updateBoss(dt){
+     if(qx>pr.x&&qx<pr.x+pr.w&&qy>pr.y&&qy<pr.y+pr.h){hitNow=true;break;}
+    }
+-   if(hitNow&&!bl.hit){hurtPlayer();bl.hit=true;}   // 一次接触只扣一次血
++   if(hitNow&&!bl.hit){hurtPlayer(false,bl.dmg||1,'bullet');bl.hit=true;}   // 一次接触只扣一次血
+    if(!hitNow)bl.hit=false;                         // 离开射线后再接触才再次结算
+    if(bl.life<=0)G.bullets.splice(i,1);
+@@ -10759,5 +10914,5 @@ function updateBoss(dt){
+    }
+    if(circleRectHit(bl,pr,0.85)){
+-    hurtPlayer();
++    hurtPlayer(false,bl.dmg||1,'bullet');
+     addParticles(bl.x,bl.y,10,'#7dffb0',40,200);
+     G.bullets.splice(i,1);
+@@ -10787,5 +10942,5 @@ function updateBoss(dt){
+   // 命中判定（视觉半径的 70%）
+   if(circleRectHit(bl,pr,0.7)){
+-   hurtPlayer();
++   hurtPlayer(false,bl.dmg||1,'bullet');
+    addParticles(bl.x,bl.y,8,bl.color,30,180);
+    G.bullets.splice(i,1);
+@@ -10849,5 +11004,5 @@ function updateAnubis(b,dt){
+   if(pw.life<=0||pw.x+pw.w<G.camX-160){ G.pyramid=null; }
+   else if(rectsOverlap(playerRect(),{x:pw.x,y:pw.y,w:pw.w,h:pw.h})){
+-   if(pw.hitCd<=0&&player.invuln<=0){ hurtPlayer(); pw.hitCd=1.3; }
++   if(pw.hitCd<=0&&player.invuln<=0){ hurtPlayer(false,3,'bullet'); pw.hitCd=1.3; }
+    player.worldX=pw.x-PLAYER_W-8;
+    G.shake=Math.max(G.shake,12);
+@@ -10917,4 +11072,13 @@ function damageBoss(dmg){
+  }
+  let d=dmg+SHOP.bossDmg*2;   // 商店：对BOSS伤害 +2/级
++ d*=(player.bossDmgMul||1)*(player.dmgMulExtra||1);   // 龙裔 / 元素之王 / 神话被动
++ // ===== 2.1 神话机制增伤 =====
++ if(G.vinePrisonT>0)d*=1.4;                            // 藤狱：易伤 40%
++ if(b.freezeT>0)d*=1.3;                                // 冻结（霜印）易伤 30%
++ if(player.mythic==='abyss'&&G.abyssClone)d*=1.3;      // 影分身期间 +30%
++ if(player.mythic==='frost'&&b.freezeT<=0&&Math.random()<0.25)b.freezeT=1.0;  // 霜印：25% 冻结 1s
++ // 阿努比斯二阶段：先限伤（单次最多 20），再吃主线减伤
++ if(b.kind==='anubis'&&b.phase>=2)d=Math.min(d,ANUBIS_P2_CAP);
++ if(b.mainDr>0)d*=(1-b.mainDr);                        // 主线 BOSS 减伤：20% / 40% / 60%
+  // 克罗诺斯三阶段：单次伤害硬上限 10 点（再高的招式也只能打 10）
+  if(b.kind==='chronos'&&b.phase>=3)d=Math.min(d,10);
+@@ -11235,5 +11399,5 @@ function updateTornado(dt){
+   if(!t.locked&&lead>bx&&back<bx+bw)t.locked=true;
+   if(t.locked&&t.seg<6&&t.hitCd<=0){
+-   damageBoss(20);
++   damageBoss(20*(player.ultDmgMul||1));
+    t.seg++;
+    t.hitCd=0.22;
+@@ -13294,5 +13458,5 @@ function drawUI(){
+                :twoPhase?('   第 '+(b.phase===2?2:1)+' / 2 阶段')
+                :(multi?('   第 '+b.phase+' / '+b.chronosPhases.length+' 阶段'):'');
+-  ctx.fillText((b.name||'BOSS')+'   '+Math.ceil(b.hp)+' / '+phaseMax+phaseTxt, W/2, bby+13);
++  ctx.fillText((b.name||'BOSS')+'   '+Math.ceil(b.hp)+' / '+phaseMax+phaseTxt+(b.diffScore!=null?('   难度 '+b.diffScore.toFixed(1)):''), W/2, bby+13);
+   if(G.ultBanT>0||G.weaponBanT>0){
+    ctx.fillStyle='#ff6b9d';ctx.font='bold 13px "Courier New",monospace';
+@@ -13303,5 +13467,5 @@ function drawUI(){
+  if(G.purplePad){
+   const cw=360,cx=(W-cw)/2,cy=92;
+-  const r=clamp(G.purplePad.t/10,0,1);
++  const r=clamp(G.purplePad.t/12,0,1);
+   ctx.fillStyle='rgba(20,4,40,0.75)';
+   ctx.fillRect(cx-8,cy-8,cw+16,42);
+@@ -13345,4 +13509,6 @@ function drawUI(){
+   ctx.globalAlpha=1;
+  }
++ // ===== 2.1 神话专属技图标 =====
++ drawExHud();
+ }
+ 
+@@ -13440,96 +13606,116 @@ function drawWinOverlay(){
+ // ==================== 菜单 ====================
+ function drawShop(){
+-  ctx.textAlign='center';ctx.textBaseline='middle';
+-  ctx.fillStyle='rgba(5,3,13,0.92)';ctx.fillRect(0,0,W,H);
+-  ctx.fillStyle='#ffd166';ctx.font='bold 52px "Courier New",monospace';
+-  ctx.fillText('商 店',W/2,80);
+-  ctx.fillStyle='#c4b5ff';ctx.font='bold 22px "Courier New",monospace';
+-  ctx.fillText('当前金币：'+SHOP.coins,W/2,128);
+-
+-  const rows=[
+-    {name:'初始血量 +1',lv:SHOP.hp,desc:'每级最大生命 +1',cost:10},
+-    {name:'对 BOSS 伤害 +2',lv:SHOP.bossDmg,desc:'手里剑每发对 BOSS 多 2 伤害',cost:10},
+-    {name:'跳跃高度 +5%',lv:SHOP.jump,desc:'每级跳跃高度 +5%',cost:10}
+-  ];
+-  const startY=200,itemH=55;
+-  rows.forEach((r,i)=>{
+-    const y=startY+i*itemH;
+-    const sel=i===G.shopSel;
+-    const can=SHOP.coins>=r.cost;
+-    ctx.fillStyle=sel?(can?'rgba(255,209,102,0.18)':'rgba(255,80,80,0.18)'):'rgba(0,0,0,0.3)';
+-    ctx.fillRect(W/2-330,y-25,660,50);
+-    ctx.strokeStyle=sel?'#ffd166':'#3a2f5a';ctx.lineWidth=sel?3:1;
+-    ctx.strokeRect(W/2-330,y-25,660,50);
+-    ctx.textAlign='left';
+-    ctx.fillStyle=sel?'#ffd166':'#8b7fd4';ctx.font='bold 24px "Courier New",monospace';
+-    ctx.fillText(r.name,W/2-310,y-4);
+-    ctx.fillStyle='#9a8fc8';ctx.font='14px "Courier New",monospace';
+-    ctx.fillText(r.desc,W/2-310,y+16);
+-    ctx.textAlign='right';
+-    ctx.fillStyle='#7fd4ff';ctx.font='bold 18px "Courier New",monospace';
+-    ctx.fillText('已购 '+r.lv+' 级',W/2+140,y-4);
+-    ctx.fillStyle=can?'#ffd166':'#ff6b6b';ctx.font='bold 18px "Courier New",monospace';
+-    ctx.fillText(r.cost+' 金币',W/2+140,y+16);
+-    // 重置按钮（独立命中区）
+-    const rx0=W/2+160,rx1=W/2+320;
+-    const hasLv=r.lv>0;
+-    ctx.fillStyle=hasLv?'rgba(255,107,107,0.16)':'rgba(60,54,90,0.35)';
+-    ctx.fillRect(rx0,y-19,rx1-rx0,38);
+-    ctx.strokeStyle=hasLv?'#ff6b6b':'#4a4370';ctx.lineWidth=hasLv?2:1;
+-    ctx.strokeRect(rx0,y-19,rx1-rx0,38);
+-    ctx.textAlign='center';
+-    ctx.fillStyle=hasLv?'#ff9b9b':'#6b6390';
+-    ctx.font='bold 17px "Courier New",monospace';
+-    ctx.fillText('重 置',(rx0+rx1)/2,y-6);
+-    ctx.font='12px "Courier New",monospace';
+-    ctx.fillStyle=hasLv?'#ffd166':'#5a5480';
+-    ctx.fillText(hasLv?('退 '+(r.lv*10)+' 金币'):'未购买',(rx0+rx1)/2,y+11);
+-  });
+-  // 雷盾 R（一次性，300 金币）
+-  const sy=startY+3*itemH;
+-  const ssel=G.shopSel===3;
+-  const owned=SHOP.shield>0;
+-  const scan=SHOP.coins>=300||owned;
+-  ctx.fillStyle=ssel?(owned?'rgba(127,212,255,0.22)':(scan?'rgba(255,209,102,0.18)':'rgba(255,80,80,0.18)')):'rgba(0,0,0,0.3)';
+-  ctx.fillRect(W/2-330,sy-25,660,50);
+-  ctx.strokeStyle=ssel?'#7fd4ff':'#3a2f5a';ctx.lineWidth=ssel?3:1;
+-  ctx.strokeRect(W/2-330,sy-25,660,50);
++ const ROWH=SHOP_ROW, TOP=SHOP_TOP, VIEWH=SHOP_VIEW;
++ const items=6;
++ const maxScroll=shopMaxScroll();
++ if(G.shopScroll==null)G.shopScroll=0;
++ G.shopScroll=clamp(G.shopScroll|0,0,maxScroll);
++ const scroll=G.shopScroll;
++ ctx.textAlign='center';ctx.textBaseline='middle';
++ ctx.fillStyle='rgba(5,3,13,0.92)';ctx.fillRect(0,0,W,H);
++ ctx.fillStyle='#ffd166';ctx.font='bold 46px "Courier New",monospace';
++ ctx.fillText('商 店',W/2,58);
++ ctx.fillStyle='#c4b5ff';ctx.font='bold 20px "Courier New",monospace';
++ ctx.fillText('金币：'+SHOP.coins+'   （价格随等级上涨 · 无上限）',W/2,98);
++
++ const rows=[
++  {name:'初始血量 +1',lv:SHOP.hp,desc:'每级最大生命 +1',cost:shopCost(0)},
++  {name:'对 BOSS 伤害 +2',lv:SHOP.bossDmg,desc:'每级对 BOSS 伤害 +2',cost:shopCost(1)},
++  {name:'跳跃高度 +5%',lv:SHOP.jump,desc:'每级跳跃高度 +5%',cost:shopCost(2)}
++ ];
++ const rowY=(i)=>TOP+i*ROWH+ROWH/2-scroll;
++ ctx.save();
++ ctx.beginPath();ctx.rect(W/2-380,TOP-6,760,VIEWH+12);ctx.clip();
++ const boxX=W/2-340,boxW=680;
++ for(let i=0;i<3;i++){
++  const r=rows[i], y=rowY(i);
++  const sel=i===G.shopSel;
++  const can=SHOP.coins>=r.cost;
++  ctx.fillStyle=sel?(can?'rgba(255,209,102,0.18)':'rgba(255,80,80,0.18)'):'rgba(0,0,0,0.3)';
++  ctx.fillRect(boxX,y-27,boxW,54);
++  ctx.strokeStyle=sel?'#ffd166':'#3a2f5a';ctx.lineWidth=sel?3:1;
++  ctx.strokeRect(boxX,y-27,boxW,54);
+   ctx.textAlign='left';
+-  ctx.fillStyle=ssel?'#7fd4ff':'#8b7fd4';ctx.font='bold 24px "Courier New",monospace';
+-  ctx.fillText('雷 盾  R',W/2-310,sy-4);
+-  ctx.fillStyle='#9a8fc8';ctx.font='14px "Courier New",monospace';
+-  ctx.fillText('对 BOSS 可用 · 8s 无敌 + 爆炸清屏弹幕',W/2-310,sy+16);
++  ctx.fillStyle=sel?'#ffd166':'#8b7fd4';ctx.font='bold 23px "Courier New",monospace';
++  ctx.fillText(r.name,boxX+20,y-6);
++  ctx.fillStyle='#9a8fc8';ctx.font='13px "Courier New",monospace';
++  ctx.fillText(r.desc,boxX+20,y+15);
+   ctx.textAlign='right';
+-  ctx.fillStyle=owned?'#8bff9b':'#ffd166';ctx.font='bold 18px "Courier New",monospace';
+-  ctx.fillText(owned?'已拥有':'300 金币',W/2+310,sy);
+-  // 获得 100 金币（免费）
+-  const cy=startY+4*itemH;
+-  const csel=G.shopSel===4;
+-  ctx.fillStyle=csel?'rgba(127,212,255,0.18)':'rgba(0,0,0,0.3)';
+-  ctx.fillRect(W/2-330,cy-25,660,50);
+-  ctx.strokeStyle=csel?'#7fd4ff':'#3a2f5a';ctx.lineWidth=csel?3:1;
+-  ctx.strokeRect(W/2-330,cy-25,660,50);
++  ctx.fillStyle='#7fd4ff';ctx.font='bold 17px "Courier New",monospace';
++  ctx.fillText('已购 '+r.lv+' 级',W/2+120,y-6);
++  ctx.fillStyle=can?'#ffd166':'#ff6b6b';ctx.font='bold 17px "Courier New",monospace';
++  ctx.fillText(r.cost+' 金币',W/2+120,y+15);
++  // 重置按钮
++  const rx0=W/2+150,rx1=W/2+310;
++  const hasLv=r.lv>0;
++  ctx.fillStyle=hasLv?'rgba(255,107,107,0.16)':'rgba(60,54,90,0.35)';
++  ctx.fillRect(rx0,y-20,rx1-rx0,40);
++  ctx.strokeStyle=hasLv?'#ff6b6b':'#4a4370';ctx.lineWidth=hasLv?2:1;
++  ctx.strokeRect(rx0,y-20,rx1-rx0,40);
++  ctx.textAlign='center';
++  ctx.fillStyle=hasLv?'#ff9b9b':'#6b6390';
++  ctx.font='bold 16px "Courier New",monospace';
++  ctx.fillText('重 置',(rx0+rx1)/2,y-7);
++  ctx.font='11px "Courier New",monospace';
++  ctx.fillStyle=hasLv?'#ffd166':'#5a5480';
++  ctx.fillText(hasLv?('退 '+shopSpent(i)+' 金币'):'未购买',(rx0+rx1)/2,y+10);
++ }
++ // 雷盾
++ {
++  const i=3,y=rowY(i),sel=G.shopSel===3,owned=SHOP.shield>0;
++  const can=SHOP.coins>=300||owned;
++  ctx.fillStyle=sel?(owned?'rgba(127,212,255,0.22)':(can?'rgba(255,209,102,0.18)':'rgba(255,80,80,0.18)')):'rgba(0,0,0,0.3)';
++  ctx.fillRect(boxX,y-27,boxW,54);
++  ctx.strokeStyle=sel?'#7fd4ff':'#3a2f5a';ctx.lineWidth=sel?3:1;
++  ctx.strokeRect(boxX,y-27,boxW,54);
++  ctx.textAlign='left';
++  ctx.fillStyle=sel?'#7fd4ff':'#8b7fd4';ctx.font='bold 23px "Courier New",monospace';
++  ctx.fillText('雷 盾  R',boxX+20,y-6);
++  ctx.fillStyle='#9a8fc8';ctx.font='13px "Courier New",monospace';
++  ctx.fillText('对 BOSS 可用 · 8s 无敌 + 爆炸清屏弹幕',boxX+20,y+15);
++  ctx.textAlign='right';
++  ctx.fillStyle=owned?'#8bff9b':'#ffd166';ctx.font='bold 17px "Courier New",monospace';
++  ctx.fillText(owned?'已拥有':'300 金币',W/2+300,y);
++ }
++ // 免费 100 金币（测试用）
++ {
++  const i=4,y=rowY(i),sel=G.shopSel===4;
++  ctx.fillStyle=sel?'rgba(127,212,255,0.18)':'rgba(0,0,0,0.3)';
++  ctx.fillRect(boxX,y-27,boxW,54);
++  ctx.strokeStyle=sel?'#7fd4ff':'#3a2f5a';ctx.lineWidth=sel?3:1;
++  ctx.strokeRect(boxX,y-27,boxW,54);
+   ctx.textAlign='left';
+-  ctx.fillStyle=csel?'#7fd4ff':'#8b7fd4';ctx.font='bold 24px "Courier New",monospace';
+-  ctx.fillText('获 得 100 金 币',W/2-310,cy-4);
+-  ctx.fillStyle='#9a8fc8';ctx.font='14px "Courier New",monospace';
+-  ctx.fillText('免费 · 按一下 +100',W/2-310,cy+16);
++  ctx.fillStyle=sel?'#7fd4ff':'#8b7fd4';ctx.font='bold 23px "Courier New",monospace';
++  ctx.fillText('获 得 100 金 币',boxX+20,y-6);
++  ctx.fillStyle='#9a8fc8';ctx.font='13px "Courier New",monospace';
++  ctx.fillText('测试用 · 按一下 +100',boxX+20,y+15);
+   ctx.textAlign='right';
+   ctx.fillStyle='#ffd166';ctx.font='bold 20px "Courier New",monospace';
+-  ctx.fillText('+100 ¥',W/2+310,cy);
+-  // 返回
+-  const by=startY+5*itemH;
+-  const bsel=G.shopSel===5;
+-  ctx.fillStyle=bsel?'rgba(255,209,102,0.18)':'rgba(0,0,0,0.3)';
+-  ctx.fillRect(W/2-330,by-25,660,50);
+-  ctx.strokeStyle=bsel?'#ffd166':'#3a2f5a';ctx.lineWidth=bsel?3:1;
+-  ctx.strokeRect(W/2-330,by-25,660,50);
+-  ctx.textAlign='center';ctx.fillStyle=bsel?'#ffd166':'#8b7fd4';
+-  ctx.font='bold 22px "Courier New",monospace';
+-  ctx.fillText('返 回 主 菜 单  [ESC]',W/2,by-2);
+-  ctx.fillStyle='#5a4f8a';ctx.font='13px "Courier New",monospace';
+-  ctx.fillText('↑↓ 选择 · 空格/点击购买 · 右侧「重置」可退金币',W/2,H-20);
++  ctx.fillText('+100 ¥',W/2+300,y);
++ }
++ // 返回
++ {
++  const i=5,y=rowY(i),sel=G.shopSel===5;
++  ctx.fillStyle=sel?'rgba(255,209,102,0.18)':'rgba(0,0,0,0.3)';
++  ctx.fillRect(boxX,y-27,boxW,54);
++  ctx.strokeStyle=sel?'#ffd166':'#3a2f5a';ctx.lineWidth=sel?3:1;
++  ctx.strokeRect(boxX,y-27,boxW,54);
++  ctx.textAlign='center';ctx.fillStyle=sel?'#ffd166':'#8b7fd4';
++  ctx.font='bold 21px "Courier New",monospace';
++  ctx.fillText('返 回 主 菜 单  [ESC]',W/2,y-2);
++ }
++ ctx.restore();
++ // 滚动条
++ if(maxScroll>0){
++  const sbX=W/2+352,sbY=TOP,sbH=VIEWH;
++  ctx.fillStyle='rgba(60,50,100,0.55)';ctx.fillRect(sbX,sbY,8,sbH);
++  const th=Math.max(28,sbH*(VIEWH/(items*ROWH)));
++  const ty=sbY+(sbH-th)*(scroll/maxScroll);
++  ctx.fillStyle='#8b6fe0';ctx.fillRect(sbX,ty,8,th);
++ }
++ ctx.fillStyle='#5a4f8a';ctx.font='13px "Courier New",monospace';
++ ctx.textAlign='center';
++ ctx.fillText('↑↓ 选择 · 空格/点击购买 · 滚轮或拖动可滚动 · 右侧「重置」退金币',W/2,H-16);
+ }
+-
+ function drawMenu(){
+  ctx.textAlign='center';
+@@ -13541,5 +13727,5 @@ function drawMenu(){
+  ctx.fillStyle='#8b6fe0';
+  ctx.font='bold 18px "Courier New",monospace';
+- ctx.fillText('机 制 试 炼 · PIXEL NINJA · v2.0',W/2,165+bob);
++ ctx.fillText('机 制 试 炼 · PIXEL NINJA · v2.1',W/2,165+bob);
+  ctx.fillStyle='#ffd166';
+  ctx.font='bold 18px "Courier New",monospace';
+@@ -13551,7 +13737,8 @@ function drawMenu(){
+   {k:'R',t:'雷盾 · 商店购买'},
+   {k:'G',t:'大招 火龙卷'},
+-  {k:'J/L',t:'冲刺'}
++  {k:'J/L·右键',t:'冲刺'},
++  {k:'Q',t:'神话专属技'}
+  ];
+- const chipW=166,chipH=36,gap=8;
++ const chipW=150,chipH=36,gap=8;
+  const skTotal=sk.length*chipW+(sk.length-1)*gap;
+  const cx0=W/2-skTotal/2;
+@@ -13730,5 +13917,14 @@ function drawStageSelect(){
+   ctx.fillStyle=!unlocked?'#3a2f4a':(sel?'#e0d8ff':'#5a4f8a');
+   ctx.fillText(unlocked?s.desc:'🔒 未解锁',W/2-340,y+16);
+-  // 通关标记
++  // 通关标记 + BOSS 难度评分
++  if(s.hasBoss||s.hiddenBoss){
++   const sc=bossScore(G.chapterId,i);
++   if(sc!=null){
++    ctx.fillStyle=!unlocked?'#3a2f4a':'#ffd166';
++    ctx.font='bold 15px "Courier New",monospace';
++    ctx.textAlign='right';
++    ctx.fillText('难度 '+sc.toFixed(1),W/2+292,y);
++   }
++  }
+   if(cleared){
+    ctx.fillStyle='#ffd166';
+@@ -14029,8 +14225,15 @@ function update(dt){
+  // ===== 商店状态 =====
+  if(G.state==='shop'){
+-  if(justPressed.ArrowUp||justPressed.KeyW)
+-   G.shopSel=(G.shopSel+5)%6;
+-  if(justPressed.ArrowDown||justPressed.KeyS)
+-   G.shopSel=(G.shopSel+1)%6;
++  let moved=false;
++  if(justPressed.ArrowUp||justPressed.KeyW){ G.shopSel=(G.shopSel+5)%6; moved=true; }
++  if(justPressed.ArrowDown||justPressed.KeyS){ G.shopSel=(G.shopSel+1)%6; moved=true; }
++  // 键盘选择时自动滚动，保证选中行可见（只在按键改变选择时执行，避免每帧把滚动拉回 0）
++  if(moved){
++   const ROWH=SHOP_ROW,VIEWH=SHOP_VIEW,maxScroll=shopMaxScroll();
++   const need=G.shopSel*ROWH;
++   if(need<G.shopScroll)G.shopScroll=need;
++   else if(need+ROWH>G.shopScroll+VIEWH)G.shopScroll=need+ROWH-VIEWH;
++   G.shopScroll=clamp(G.shopScroll,0,maxScroll);
++  }
+   if(justPressed.Space||justPressed.Enter){ shopBuy(G.shopSel); }
+   if(justPressed.Escape)G.state='menu';
+@@ -14396,5 +14599,5 @@ function loadEndless(){
+  G.score=0;
+  G.echoPath=[];
+- G.invertCtrlT=0;G.corruptStacks=0;G.corruptHits=0;G.corruptStackT=[];G.rootT=0;G.ctrlLock={jump:0,left:0,right:0,down:0};G.ninjaDarts=[];G.ninjaTornadoes=[];G.ninjaSprints=[];G.ninjaPad=null;
++ G.invertCtrlT=0;G.corruptStacks=0;G.corruptHits=0;G.corruptT=0;G.rootT=0;G.ctrlLock={jump:0,left:0,right:0,down:0};G.ninjaDarts=[];G.ninjaTornadoes=[];G.ninjaSprints=[];G.ninjaPad=null;
+  G.gravityInvertT=0;
+  G.noJumpT=0;
+@@ -14427,5 +14630,5 @@ function loadEndless(){
+  player.slideTime=0;
+  player.prevDown=false;
+- player.maxHp=10+SHOP.hp;
++ player.maxHp=Math.max(1,Math.round((BASE_HP+SHOP.hp)*DIFFS[G.difficulty].hpMul));
+  player.hp=player.maxHp;
+  G.coins=[];G.nextCoinX=900;G.nextCoinY=0;G.runCoins=0;
+@@ -14444,4 +14647,191 @@ function loadEndless(){
+ }
+ 
++// ==================== 2.1 神话角色 · 专属技（Q）====================
++const MYTHIC_EX={vine:{n:'万藤绞杀',cd:18,c:'#7fd45a'},heat:{n:'熔核过载',cd:15,c:'#ff7a2b'},
++ sand:{n:'沙皇之陵',cd:20,c:'#edc684'},frost:{n:'绝对零度',cd:24,c:'#bffcff'},
++ abyss:{n:'影分身',cd:20,c:'#b06cff'},all:{n:'万象归一',cd:18,c:'#ffd166'}};
++function mythicCd(id){ return (MYTHIC_EX[id]||{cd:20}).cd; }
++function fireEx(){
++ const P=player;
++ if(!P.mythic)return;
++ if(G.state!=='run'&&G.state!=='boss')return;
++ if(P.exCd>0){ showMsg('专属技冷却中（'+Math.ceil(P.exCd)+'s）',1.0); return; }
++ const m=P.mythic;
++ const px=P.worldX, py=P.worldY+P.h/2;
++ P.exCd=mythicCd(m);
++ if(m==='vine'){
++  const n=G.vineGuards.length;
++  if(!n){ showMsg('🌿 没有藤卫可引爆（每 9 秒长出一株，最多 3 株）',1.6); P.exCd=0; return; }
++  for(const g of G.vineGuards){ addParticles(g.x,g.y,18,'#7fd45a',110,300); if(G.boss&&G.boss.hp>0&&G.boss.intro<=0)damageBoss(10); }
++  G.vineGuards=[]; G.vinePrisonT=4;
++  G.shake=Math.max(G.shake,14);
++  showMsg('🌿 藤狱！引爆 '+n+' 株藤卫 · BOSS 定身 2s · 受到伤害 +40%',2.4);
++ }else if(m==='heat'){
++  const h=G.heat||0;
++  if(h<=0){ showMsg('🔥 熔核不足：先挨几下打攒热量',1.6); P.exCd=0; return; }
++  G.overloadT=3; G.overloadMul=1+h*0.6;
++  if(h>=5&&G.boss&&G.boss.hp>0){ damageBoss(30); addParticles(px,py,34,'#ff7a2b',150,400); }
++  G.heat=0; G.heatT=0;
++  G.shake=Math.max(G.shake,10);
++  showMsg('🔥 熔核过载！'+h+' 层 · 3s 武器 ×'+G.overloadMul.toFixed(1)+'（每次攻击自损 1 血）',2.4);
++ }else if(m==='sand'){
++  G.sandZone={x:P.worldX,w:520,t:5};
++  addParticles(px,GROUND_Y-6,26,'#edc684',120,300);
++  showMsg('🏜 沙皇之陵：领域内 BOSS 减速 · 弹幕下沉 · 跳跃 +30%',2.4);
++ }else if(m==='frost'){
++  const ft=3*(P.timeMul||1);
++  G.freezeAllT=ft; G.freezeLayers=0;
++  addParticles(px,py,30,'#bffcff',120,340);
++  G.shake=Math.max(G.shake,10);
++  showMsg('❄ 绝对零度：全场冻结 '+ft.toFixed(1)+'s，解冻时按破冰层结算',2.4);
++ }else if(m==='abyss'){
++  G.abyssClone={x:P.worldX-120,y:P.worldY+30,t:5};
++  addParticles(P.worldX-120,P.worldY+30,26,'#6a4aa8',110,300);
++  showMsg('🌑 影分身：5s 吸引弹幕 · 期间你的伤害 +30%',2.4);
++ }else if(m==='all'){
++  const s=G.stance|0;
++  G.stanceUsed[s]=true;
++  if(s===0){ if(G.boss&&G.boss.hp>0)damageBoss(30); addParticles(px,py,30,'#ff7a2b',140,360); showMsg('🔥 万象·焰：熔岩爆发',1.6); }
++  else if(s===1){ G.freezeAllT=2; addParticles(px,py,30,'#bffcff',120,320); showMsg('❄ 万象·霜：冰封 2s',1.6); }
++  else if(s===2){ if(G.boss&&G.boss.hp>0){ damageBoss(12); after(0.22,()=>{ if(G.boss&&G.boss.hp>0)damageBoss(12); }); after(0.44,()=>{ if(G.boss&&G.boss.hp>0)damageBoss(12); }); } showMsg('⚡ 万象·雷：三连雷击',1.6); }
++  else { P.invuln=Math.max(P.invuln,1.2); P.dashT=0.4; addParticles(px,py,24,'#7fff8b',90,280); showMsg('🌪 万象·风：无敌突进',1.6); }
++  if(G.stanceUsed[0]&&G.stanceUsed[1]&&G.stanceUsed[2]&&G.stanceUsed[3]){
++   G.stanceSuperT=6;
++   showMsg('🌈 四象归一！6s 内四形态同时生效 · 伤害 +40%',2.6);
++  }
++ }
++}
++// 神话机制逐帧更新
++function updateMythic(dt){
++ const P=player, m=P.mythic;
++ if(!m)return;
++ if(G.state!=='run'&&G.state!=='boss')return;
++ if(G.heatT>0){ G.heatT-=dt; if(G.heatT<=0)G.heat=0; }
++ if(G.overloadT>0){ G.overloadT-=dt; if(G.overloadT<=0)G.overloadMul=1; }
++ // 命运之子：每 25s 一次命运事件
++ if(P.fate){
++  P.fateT=(P.fateT==null?25:P.fateT)-dt;
++  if(P.fateT<=0){
++   P.fateT=25;
++   const ev=Math.floor(Math.random()*5);
++   if(ev===0){ const n=6+Math.floor(Math.random()*6); for(let i=0;i<n;i++){ G.coins.push({x:P.worldX+rand(-80,260),y:GROUND_Y-60-Math.random()*160,r:9,t:0}); } showMsg('🎲 命运：金币雨 +'+n,1.8); }
++   else if(ev===1){ P.hp=Math.min(P.maxHp,P.hp+2); showMsg('🎲 命运：回血 +2',1.6); }
++   else if(ev===2){ P.invuln=Math.max(P.invuln,3); showMsg('🎲 命运：3s 无敌',1.6); }
++   else if(ev===3){ P.dmgMulExtra=Math.max(P.dmgMulExtra||1,1.2); after(10,()=>{ P.dmgMulExtra=Math.max(1,(P.dmgMulExtra||1)/1.2); }); showMsg('🎲 命运：10s 伤害 +20%',1.8); }
++   else { if(G.boss&&G.boss.hp>0&&G.boss.intro<=0){ damageBoss(15); addParticles(G.boss.x+G.boss.w/2,G.boss.y+40,26,'#ffd166',130,360); showMsg('🎲 命运：天降陨石砸中 BOSS',1.8); } else showMsg('🎲 命运：天降陨石（无目标）',1.4); }
++  }
++ }
++ if(m==='vine'){
++  if(G.state==='run'){
++   G.vineT=(G.vineT==null?9:G.vineT)-dt;
++   if(G.vineT<=0&&G.vineGuards.length<3){
++    G.vineT=9;
++    G.vineGuards.push({x:P.worldX-24,y:GROUND_Y-60,t:0});
++    addParticles(P.worldX-24,GROUND_Y-60,14,'#7fd45a',60,200);
++    showMsg('🌿 藤卫生长（'+G.vineGuards.length+'/3）',1.0);
++   }
++  }
++  for(const g of G.vineGuards){
++   g.t+=dt;
++   if(g.t>0.7){
++    g.t=0;
++    for(const o of G.obstacles){
++     if(o.dead||o.type==='ropeGap')continue;
++     if(Math.abs((o.x+(o.w||30)/2)-g.x)<80){ o.dead=true; addParticles(o.x,o.y,8,'#7fd45a',60,200); }
++    }
++    if(G.boss&&G.boss.hp>0&&G.boss.intro<=0&&Math.abs((G.boss.x+G.boss.w/2)-g.x)<100)damageBoss(2);
++   }
++  }
++ }else if(m==='heat'){
++  P.dmgMulExtra=1+(G.heat||0)*0.08;
++ }else if(m==='sand'){
++  for(let i=G.sandWalls.length-1;i>=0;i--){
++   const w=G.sandWalls[i]; w.t-=dt;
++   if(w.t<=0){ G.sandWalls.splice(i,1); continue; }
++   for(let j=G.bullets.length-1;j>=0;j--){ const bl=G.bullets[j]; if(Math.abs(bl.x-w.x)<52&&Math.abs(bl.y-w.y)<90){ G.bullets.splice(j,1); addParticles(bl.x,bl.y,6,'#edc684',50,160); } }
++  }
++  if(G.sandZone){
++   G.sandZone.t-=dt;
++   if(G.sandZone.t<=0){ G.sandZone=null; P.jumpBoost=1; }
++   else{
++    const inZone=Math.abs(P.worldX-G.sandZone.x)<G.sandZone.w/2;
++    P.jumpBoost=inZone?1.3:1;
++    for(let j=G.bullets.length-1;j>=0;j--){ const bl=G.bullets[j]; if(Math.abs(bl.x-G.sandZone.x)<G.sandZone.w/2&&bl.y>GROUND_Y-50){ G.bullets.splice(j,1); } }
++   }
++  }
++ }else if(m==='frost'){
++  if(G.freezeAllT>0){
++   G.freezeAllT-=dt;
++   G.freezeLayers=Math.min(3,G.freezeLayers+dt*0.8);
++   if(G.freezeAllT<=0){
++    const n=Math.floor(G.freezeLayers);
++    G.freezeLayers=0;
++    if(n>0&&G.boss&&G.boss.hp>0){ damageBoss(15*n); addParticles(G.boss.x+G.boss.w/2,G.boss.y+40,22,'#bffcff',120,340); showMsg('❄ 破冰！'+n+' 层 · '+15*n+' 伤害',1.8); }
++   }
++  }
++ }else if(m==='abyss'){
++  if(G.abyssClone){
++   const c=G.abyssClone; c.t-=dt; c.x=P.worldX-120; c.y=P.worldY+30;
++   if(c.t<=0){
++    if(G.boss&&G.boss.hp>0)damageBoss(20);
++    addParticles(c.x,c.y,26,'#6a4aa8',140,340);
++    G.abyssClone=null;
++    showMsg('🌑 影分身爆裂',1.4);
++   }
++  }
++  if(P.dashT>0){
++   for(let j=G.bullets.length-1;j>=0;j--){
++    const bl=G.bullets[j];
++    if(Math.abs(bl.x-P.worldX)<48&&Math.abs(bl.y-(P.worldY+P.h/2))<72){
++     G.bullets.splice(j,1);
++     G.abyssEat=(G.abyssEat||0)+1;
++     if(G.abyssEat>=5){ G.abyssEat=0; if(P.hp<P.maxHp){ P.hp++; addParticles(P.worldX,P.worldY,10,'#7fd4ff',50,180); showMsg('🌑 吞噬弹幕 · 回 1 血',0.8); } }
++    }
++   }
++  }
++ }else if(m==='all'){
++  G.stanceT=(G.stanceT==null?8:G.stanceT)-dt;
++  if(G.stanceT<=0){
++   G.stanceT=8;
++   G.stance=(G.stance+1)%4;
++   showMsg('🌈 元素轮转：'+['焰（伤害+25%）','霜（命中冻结）','雷（连锁）','风（移速+25%）'][G.stance],1.2);
++  }
++  if(G.stanceSuperT>0)G.stanceSuperT-=dt;
++  let mul=(G.stance===0)?1.25:1;
++  if(G.stanceSuperT>0)mul+=0.4;
++  P.dmgMulExtra=mul;
++  P.spdMul=(G.stance===3||G.stanceSuperT>0)?1.25:1;
++ }
++}
++// 神话专属技 HUD（右下技能区，剑气图标右侧）
++function drawExHud(){
++ const P=player;
++ if(!P.mythic)return;
++ if(G.state!=='run'&&G.state!=='boss')return;
++ const def=MYTHIC_EX[P.mythic]; if(!def)return;
++ const ix=W/2-232+62,iy=H-72,is=52;
++ ctx.save();
++ ctx.fillStyle='rgba(10,6,26,0.82)';
++ ctx.fillRect(ix,iy,is,is);
++ const ready=(P.exCd<=0);
++ ctx.strokeStyle=ready?def.c:'#4a4370';
++ ctx.lineWidth=ready?3:1.5;
++ ctx.strokeRect(ix,iy,is,is);
++ ctx.textAlign='center';ctx.textBaseline='middle';
++ ctx.fillStyle=ready?def.c:'#6b6390';
++ ctx.font='bold 20px "Courier New",monospace';
++ ctx.fillText('Q',ix+is/2,iy+is/2-6);
++ ctx.font='10px "Courier New",monospace';
++ ctx.fillText(def.n,ix+is/2,iy+is/2+14);
++ if(!ready){
++  const r=clamp(P.exCd/mythicCd(P.mythic),0,1);
++  ctx.fillStyle='rgba(0,0,0,0.55)';
++  ctx.fillRect(ix,iy+is*(1-r),is,is*r);
++  ctx.fillStyle='#ffd166';ctx.font='bold 16px "Courier New",monospace';
++  ctx.fillText(Math.ceil(P.exCd),ix+is/2,iy+is/2-6);
++ }
++ ctx.restore();
++}
++
+ // ==================== 渲染主函数 ====================
+ // ==================== 渲染主函数 ====================
+@@ -14451,5 +14841,5 @@ function fireSlash(){
+  if(G.weaponBanT>0){ showMsg('🛑 武器被沙葬封禁（'+Math.ceil(G.weaponBanT)+'s）',1.2); return false; }
+  if(G.slashCd>0)return false;
+- G.slashCd=SLASH_CD;
++ G.slashCd=SLASH_CD*(player.wpnCdMul||1);
+  const p=player;
+  G.slashes.push({x:p.worldX+22,y:p.worldY+p.h/2,t:0,r:70,hitBoss:false,hits:[]});
+@@ -14480,5 +14870,8 @@ function updateSlashes(dt){
+    s.hitBoss=true;
+    if(G.boss.kind==='iris'&&G.boss.minis)for(const m of G.boss.minis){ if(!m.dead&&rectsOverlap(box,{x:m.x,y:m.y,w:m.w,h:m.h}))m.hitFlash=0.18; }
+-   damageBoss(SLASH_DMG);
++   damageBoss(SLASH_DMG*(player.wpnDmgMul||1)*(G.overloadT>0?G.overloadMul:1));
++   if(player.slashUltRefund&&player.ultCd>0)player.ultCd=Math.max(0,player.ultCd-player.slashUltRefund);
++   if(G.overloadT>0&&player.hp>1){ player.hp-=1; G.hpLost+=1; addParticles(player.worldX,player.worldY+20,8,'#ff7a2b',60,180); }
++   if(player.mythic==='frost'&&G.freezeAllT>0)G.freezeLayers=Math.min(3,G.freezeLayers+0.5);
+    addParticles(G.boss.x,G.boss.y+40,16,'#ffd166',60,280);
+    G.shake=Math.max(G.shake,10);
+@@ -14670,4 +15063,9 @@ canvas.addEventListener('pointerdown',e=>{
+   const ix=W/2-232,iy=H-72,is=52;
+   if(x>=ix-8&&x<=ix+is+8&&y>=iy-8&&y<=iy+is+8){fireSlash();return;}
++  // 神话专属技 Q 图标
++  if(player.mythic){
++   const ex=MYTHIC_EX[player.mythic];
++   if(ex){ const exx=W/2-232+62; if(x>=exx-8&&x<=exx+is+8&&y>=iy-8&&y<=iy+is+8){fireEx();return;} }
++  }
+  }
+ 
+@@ -14701,5 +15099,5 @@ canvas.addEventListener('pointerdown',e=>{
+     G.gachaSel=i;
+     if(invHas(GACHA.cats[G.gachaTab].key,list[i].id))equipItem(GACHA.cats[G.gachaTab].key,list[i].id);
+-    else showMsg('尚未获得：'+list[i].name+' · 招募后解锁',1.2);
++    else { SFX.pickup(); showMsg('🔒 尚未获得：'+list[i].name+' · 招募后解锁（点卡片可预览）',1.6); }
+     return;
+    }
+@@ -14742,19 +15140,23 @@ canvas.addEventListener('pointerdown',e=>{
+  // ===== 商店点击 =====
+  if(G.state==='shop'){
+-  const rows=[{y:200},{y:255},{y:310},{y:365},{y:420},{y:475}];
+-  // 先判每行右侧的「重置」小按钮
+-  for(let i=0;i<3;i++){
+-   const ry=rows[i].y;
+-   if(x>=W/2+160&&x<=W/2+320&&y>=ry-24&&y<=ry+24){
+-    G.shopSel=i;shopReset(i);return;
+-   }
+-  }
+-  for(let i=0;i<rows.length;i++){
+-   if(y>rows[i].y-34&&y<rows[i].y+34){
+-    G.shopSel=i;
+-    shopBuy(i);
+-    return;
+-   }
++  const ROWH=SHOP_ROW, TOP=SHOP_TOP, VIEWH=SHOP_VIEW;
++  const maxScroll=shopMaxScroll();
++  G.shopScroll=clamp(G.shopScroll|0,0,maxScroll);
++  const y0=y+G.shopScroll;
++  const idx=Math.floor((y0-TOP)/ROWH);
++  if(idx>=0&&idx<6&&y>=TOP-4&&y<=TOP+VIEWH+4){
++   const ry=TOP+idx*ROWH+ROWH/2-G.shopScroll;
++   if(y>ry-31&&y<ry+31){
++    if(idx<3&&x>=W/2+150&&x<=W/2+310){ G.shopSel=idx; shopReset(idx); return; }
++    G.shopSel=idx; shopBuy(idx); return;
++   }
++  }
++  // 点击滚动条跳转
++  if(maxScroll>0&&x>=W/2+344&&x<=W/2+368&&y>=TOP&&y<=TOP+VIEWH){
++   G.shopScroll=Math.round(clamp((y-TOP)/VIEWH,0,1)*maxScroll);
++   return;
+   }
++  // 空白处：开始拖动列表
++  if(y>TOP-6&&y<TOP+VIEWH+6)G.shopDrag={y0:y,scroll0:G.shopScroll|0};
+   return;
+  }
+@@ -14883,6 +15285,13 @@ canvas.addEventListener('pointermove',e=>{
+  G.gachaScroll=Math.max(0,Math.min(d.maxRow,d.scroll0-Math.round((y-d.y0)/CARD_CH)));
+ });
+-canvas.addEventListener('pointercancel',()=>{ G.gachaDrag=null; });
++canvas.addEventListener('pointermove',e=>{
++ if(G.state!=='shop'||!G.shopDrag)return;
++ const rect=canvas.getBoundingClientRect();
++ const gy=((e.clientY-rect.top)/rect.height)*H;
++ const maxScroll=shopMaxScroll();
++ G.shopScroll=clamp(G.shopDrag.scroll0-(gy-G.shopDrag.y0),0,maxScroll);
++});
+ canvas.addEventListener('pointerup',e=>{
++ G.shopDrag=null;
+  G.gachaDrag=null;
+  if(G.state!=='stage'){ ssDrag=null; return; }
+@@ -14895,5 +15304,12 @@ canvas.addEventListener('pointerup',e=>{
+  }else showMsg('🔒 请先通关上一关',1.5);
+ });
++canvas.addEventListener('pointercancel',()=>{ G.gachaDrag=null; G.shopDrag=null; });
+ canvas.addEventListener('wheel',e=>{
++ if(G.state==='shop'){
++  const maxScroll=shopMaxScroll();
++  G.shopScroll=clamp((G.shopScroll|0)+Math.sign(e.deltaY)*62,0,maxScroll);
++  e.preventDefault();
++  return;
++ }
+  if(G.state==='gacha'&&!G.gachaRes){
+   const lst=GACHA.cats[G.gachaTab].list;
+@@ -14920,8 +15336,7 @@ function loop(now){
+   render();
+  }catch(err){
+-  if(!window.__loopErrShown){
+-   window.__loopErrShown=true;
+-   console.error('[loop error]',err);
+-  }
++  // 2.1：异常限频打印（原来只报第一次，后续全被吞掉），并且统计次数
++  window.__loopErrN=(window.__loopErrN||0)+1;
++  if(window.__loopErrN<=20||window.__loopErrN%300===0)console.error('[loop error #'+window.__loopErrN+']',err);
+  }
+  // 清空 justPressed

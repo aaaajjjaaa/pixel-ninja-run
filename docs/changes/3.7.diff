@@ -1,0 +1,716 @@
+diff --git a/3.6/game.html b/3.7/game.html
+--- a/3.6/game.html
++++ b/3.7/game.html
+@@ -4,5 +4,5 @@
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+-<title>忍者跑酷 · 机制试炼</title>
++<title>忍者跑酷 · 机制试炼 3.7</title>
+ <style>
+ html,body{margin:0;padding:0;height:100%;background:#05030d;overflow:hidden;
+@@ -58,4 +58,5 @@ border:2px dashed rgba(180,140,255,.5);border-radius:8px;padding:8px;margin-top:
+ font-family:inherit;font-size:12px;font-weight:bold;cursor:pointer}
+ </style>
++<script id="oath37" type="application/octet-stream">[内嵌资源省略 1619588 字符，SHA-256 ca66a2d1726ccb48]</script>
+ </head>
+ <body>
+@@ -1657,4 +1658,5 @@ const CH4={
+ };
+ 
++CH4.stages.push({name:'4-8 绝望的同盟',desc:'双首领试炼',alliance:true,hidden:true,hasBoss:false,enemies:[],hazards:[]});
+ const duelNames=['赤甲武将','修罗将军','天魔大将军'];
+ const duelPower=[20,50,100];
+@@ -2015,5 +2017,5 @@ async function nextMusic(key,continuation){
+ }
+ function holdAudio(){
+- const hold=paused||document.hidden;
++ const hold=paused||document.hidden||!!oathFrame;
+  if(!audioReady||disc.held===hold)return;
+  disc.held=hold;
+@@ -2585,5 +2587,5 @@ const WATCH=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+  'KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL','KeyM','Enter','KeyR','Escape','KeyE'];
+ addEventListener('keydown',e=>{
+- if(tweakBox.open)return;
++ if(oathFrame||tweakBox.open)return;
+  ensureAudio();
+  if(WATCH.includes(e.code))e.preventDefault();
+@@ -11432,5 +11434,7 @@ const bossThreat={
+  '2:8':[[[320,.9],[320,.9],[320,.9]],1.78,.12,.18,1.31],
+  '3:5':[[[480,.80],[420,.80],[300,.80]],1.18,.20,0,1.14],
+- '3:6':[[[600,.60],[500,.80],[400,.90]],1.41,.44,.06,.88]
++ '3:6':[[[600,.60],[500,.80],[400,.90]],1.41,.44,.06,.88],
++ // 同盟按双首领有效血量、并发弹幕和两段独立终式估分。
++ '3:7':[[[799,.90],[960,.90]],2.8,.28,.72,1.68]
+ };
+ function bossScore(chapterId,stageId){
+@@ -15313,5 +15317,5 @@ function drawMenu(){
+  ctx.fillStyle='#8b6fe0';
+  ctx.font='bold 18px "Courier New",monospace';
+- ctx.fillText('机 制 试 炼 · PIXEL NINJA · v3.6',W/2,165+bob);
++ ctx.fillText('机 制 试 炼 · PIXEL NINJA · v3.7',W/2,165+bob);
+  ctx.fillStyle='#ffd166';
+  ctx.font='bold 18px "Courier New",monospace';
+@@ -15389,162 +15393,354 @@ function drawMenu(){
+ 
+ function drawChapterSelect(){
+- ctx.textAlign='center';
+- ctx.textBaseline='middle';
+- ctx.fillStyle='#ffd166';
+- ctx.font='bold 46px "Courier New",monospace';
+- ctx.fillText('选 择 章 节',W/2,60);
+-
+- const startY=118,itemH=58;
+- CHAPTERS.forEach((ch,i)=>{
+-  const y=startY+i*itemH;
+-  const unlocked=isChapterUnlocked(i-1);
+-  const sel=i===G.chapterSel;
+-  if(sel&&unlocked){
+-   const pulse=0.5+Math.sin(G.t*5)*0.5;
+-   ctx.fillStyle='rgba(0,0,0,0.55)';
+-   ctx.fillRect(W/2-380,y-28,760,56);
+-   ctx.strokeStyle=ch.accent;
+-   ctx.lineWidth=3;
+-   ctx.strokeRect(W/2-380,y-28,760,56);
+-   ctx.globalAlpha=0.18+pulse*0.2;
+-   ctx.fillStyle=ch.accent;
+-   ctx.fillRect(W/2-380,y-28,760,56);
+-   ctx.globalAlpha=1;
+-  }else if(unlocked){
+-   ctx.fillStyle='rgba(0,0,0,0.3)';
+-   ctx.fillRect(W/2-360,y-26,720,52);
+-  }
+-  ctx.fillStyle=!unlocked?'#3a2f4a':(sel?ch.accent:'#c4b5ff');
+-  ctx.font='bold 24px "Courier New",monospace';
+-  ctx.textAlign='left';
+-  ctx.fillText((ch.label||ch.name)+' · '+ch.short,W/2-360,y);
+-  ctx.textAlign='right';
+-  ctx.font='bold 14px "Courier New",monospace';
+-  if(!unlocked){
+-   ctx.fillStyle='#3a2f4a';
+-   ctx.fillText('🔒 未解锁（通关上一章）',W/2+350,y);
+-  }else{
+-   ctx.fillStyle=sel?'#e0d8ff':'#5a4f8a';
+-   ctx.fillText('BOSS：'+ch.bossName,W/2+350,y);
+-  }
+-  ctx.textAlign='center';
+- });
++ const ix=G.chapterSel,lab=ix===CHAPTERS.length,addr=lab?0:ix,t=performance.now()/1000;
++ const color=lab?'#b3b0ff':stageTone37[addr],gold='#ffda91',white='#eff2ff';
++ ctx.save();ctx.textBaseline='middle';
++ const word=(s,x,y,size,c,align='left')=>{ctx.textAlign=align;ctx.font='bold '+size+'px "Microsoft YaHei",sans-serif';ctx.fillStyle=c;ctx.fillText(s,x,y)};
++ const g=ctx.createLinearGradient(0,20,910,540);g.addColorStop(0,'#090d21');g.addColorStop(.72,'#10132b');g.addColorStop(1,stageTint37[addr]);snR(0,0,960,540,g);
++ word('故事模式   /   选择章节',134,42,25,color);word('忍者跑酷    3.7',920,44,16,gold,'right');
++ snR(38,72,884,1,color+'58');snR(38,70,82,3,color);
++ for(let i=0;i<=CHAPTERS.length;i++){
++  const ch=CHAPTERS[i],y=118+i*58,on=i===ix,c=stageTone37[i]||'#b3b0ff',open=!ch||isChapterUnlocked(i-1);
++  snR(37,y-25,434,51,on?c:'#242b46');snR(38,y-24,432,49,on?stageTint37[i]||'#323051':'#11172c');
++  snR(37,y-25,on?6:3,51,open?c:'#444d66');
++  word(ch?ch.label:'番外',61,y,15,open?c:'#9199b1');
++  word(ch?ch.short:'贴图实验室',144,y,20,open?white:'#969fbb');
++  if(ch){
++   const n=ch.stages.filter((s,k)=>s.alliance?oathWon:s.kage?kageWin:s.duel?duelWins[i-1]:progress[i-1]>=k).length;
++   word(open?n+' / '+ch.stages.length:'未解锁',444,y,15,open?c:'#9da8c3','right')
++  }else word('独立预览',444,y,14,c,'right')
++ }
++ snR(497,85,428,350,color+'88');snR(499,87,424,346,'#10152a');
++ const boss=lab?null:journey37[ix][chapterBossIndex(CHAPTERS[ix])];
++ stageScene37(addr,t,lab?'ninja':boss[2]);
++ snR(499,325,424,1,color+'65');
++ word(lab?'贴图实验室':boss[1],520,356,21,color);
++ word(lab?'查看角色、敌人与首领的动作，不计入故事进度。':['踏过月下的屋脊，追寻消失的武士。','穿过缠满毒藤的遗迹，寻找森林深处的古树。','在岩浆吞没来路前，闯入火山的心脏。','风沙退去，通往王陵的石门缓缓开启。','越过极夜的雪线，循着龙吟走向冰原尽头。'][ix],520,399,16,white);
++ snR(38,466,884,1,color+'55');word('↑ ↓   选择章节       Enter   确认',39,506,15,'#c3cce3');word('返回主菜单    Esc',919,506,16,color,'right');
++ ctx.restore();
++}
+ 
+- {
+-  const i=CHAPTERS.length, y=startY+i*itemH, sel=G.chapterSel===i;
+-  if(sel){
+-   const pulse=0.5+Math.sin(G.t*5)*0.5;
+-   ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(W/2-380,y-26,760,52);
+-   ctx.strokeStyle='#38bdf8'; ctx.lineWidth=3; ctx.strokeRect(W/2-380,y-26,760,52);
+-   ctx.globalAlpha=0.16+pulse*0.18; ctx.fillStyle='#38bdf8'; ctx.fillRect(W/2-380,y-26,760,52); ctx.globalAlpha=1;
+-  }else{
+-   ctx.fillStyle='rgba(8,22,42,0.55)'; ctx.fillRect(W/2-360,y-24,720,48);
+-   ctx.strokeStyle='rgba(56,189,248,0.45)'; ctx.lineWidth=1.5; ctx.strokeRect(W/2-360,y-24,720,48);
+-  }
+-  ctx.fillStyle=sel?'#38bdf8':'#7dd3fc';
+-  ctx.font='bold 22px "Courier New",monospace'; ctx.textAlign='left';
+-  ctx.fillText('🧪 临时章 · 贴图测试实验室',W/2-350,y);
+-  ctx.textAlign='right'; ctx.font='bold 13px "Courier New",monospace';
+-  ctx.fillStyle=sel?'#e0f2fe':'#64748b';
+-  ctx.fillText('重绘Boss + 精修忍大 + 6新Boss + 24新小怪（不写存档）',W/2+350,y);
+-  ctx.textAlign='center';
++// 每一项依次为选关名、图鉴名、场景贴图、章节旁白。
++const journey37=[
++[
++['入门','浪人武士','ronin','城门已经落锁，巡夜的浪人正沿屋脊搜来。跃过第一道断墙，别让他们看清你的身影。'],
++['组合','影鸦与浪人','ambush','脚步声从前方逼近，头顶又响起一声鸦鸣。等影鸦俯冲，再决定从哪里突围。'],
++['绳桥','悬空绳索','rope','山涧上只剩一根旧绳。翻到绳下躲开铁刺，再借力越过被割断的绳桥。'],
++['浮岛','云上石阶','islands','浮石在云海里若隐若现。看准下一处落脚点，在半空留一次起跳的余力。'],
++['决战','影 · 武士将军','shogun','武士将军横刀守在城楼前。趁他收刀时拾起蓝色光球，用手里剑击破他的防线。'],
++['镇狱幽魇','镇狱幽魇','zhenyu','封印松动，幽魇的剑阵已将绳桥围住。引开追身的飞剑，从交错的光束间翻身脱险。'],
++['忍者大师','忍者大师','ninja','屋檐下的风声忽然停了。找到破甲平台，赶在下一轮飞镖封路前卸下大师的护甲。']
++],[
++['藤影初现','回响忍者','echo','林间多了一串熟悉的脚步声。回响忍者正沿着你三秒前走过的路追来。'],
++['藤梯通天','藤毒女巫','witch','古藤一路伸入云层。女巫会在你攀爬时交换位置，落脚之前先看清她站在哪儿。'],
++['藤毒精英','伪装金币怪','mimic','一枚金币在藤蔓间闪着光。小心它突然张嘴，前方的石道也随时会折起。'],
++['藤绳索道','毒翼飞虫','flyer','山谷里最后一条索道已经爬满藤刺。翻身换到另一侧，避开迎面扑来的毒翼。'],
++['浮空回廊','飞虫与回响','clouds','断裂的回廊悬在树冠之上。看准飞虫振翅的空隙，借下一块浮石渡过深谷。'],
++['森罗喉','森罗喉 · 千年树妖','tree','千年树妖从遗迹深处苏醒。寄生的种子一旦附身，就用冲刺将它甩开。'],
++['时序暴徒','克罗诺斯','chronos','悬钟敲响，克罗诺斯开始拨回时针。记住刚才的落脚点，时间很快会带你回去。'],
++['赤甲武将','武士将军 · 两成实力','duel1','赤甲覆上了熟悉的身影。将军只拔出了半截刀锋，第一阵箭雨便已笼罩山门。']
++],[
++['熔岩裂谷','熔岩兽','magma','裂谷深处传来轰鸣。留意脚下冒烟的石缝，在滚烫的蒸汽喷出前跃过去。'],
++['火口攀岩','熔火蝙蝠','bat','岩浆正一层层吞没石台。避开成群的火蝠，沿着火山内壁爬向更高处。'],
++['灰烬回廊','灰烬幽灵','ash','灰烬下的岩层开始翻转。趁热浪还没把你推向落石，先找好下一处立足点。'],
++['熔岩绳桥','灰烬与巫火','hotrope','滚烫的气流托起桥下的灰烬。翻过绳索时要当心，幽灵也在另一侧等你。'],
++['浮空熔廊','火蝠群','swarm','熔岩把古道冲成一座座孤岛。看准火蝠群散开的瞬间，一口气越过缺口。'],
++['炽狱','炽狱 · 熔火魔君','molten','熔火魔君抬拳砸向地面，整座山都在颤动。避开崩裂的石台，等火雨落尽再靠近。'],
++['镜之魔女','伊莉丝','iris','镜面裂成三片，每一片里都站着伊莉丝。小心从身后折返的光，别被镜像围住。'],
++['修罗将军','武士将军 · 五成实力','duel2','紫光沿刀身亮起，将军已解开一半封印。这一次，他会在刀阵散去前再出一招。']
++],[
++['蜃楼回廊','古墓木乃伊','mummy','风吹开古墓入口的积沙，露出一排暗刺。看清风滚草扫过的路，再踏入回廊。'],
++['黄沙攀天','沙海巨虫','sandworm','沙虫在石阶下翻动，石壁间又探出一只沙手。别在同一块石板上停留太久。'],
++['日影灼途','灵魂沙漏','hourglass','正午的日光灼穿沙幕。踩着阴影向前跳，当心灵魂沙漏。'],
++['沙墙追袭','黄沙傀儡','puppet','背后的沙墙越逼越近。冲出风柱时稳住方向，别让沙傀儡把你堵在风暴里。'],
++['空陵浮阶','圣甲虫','beetle','通往王陵的石阶断在半空。借喷涌的流沙跃上高台，避开盘旋的圣甲虫。'],
++['沙葬','阿努比斯','anubis','阿努比斯举起审判之杖。死亡倒计时响起后，在七秒内登上紫色石台。'],
++['腐化之心','帕托斯','pathos','古墓最深处传来第二道心跳。帕托斯的孢子会侵蚀伤口，别让腐化一层层积累。'],
++['天魔大将军','武士将军 · 完全解放','duel3','封印尽碎，将军却在最后一击后重新站起。熬过修罗的回生，再接下三十秒终式。'],
++['忍者大师','忍者大师 · 完全体','kage','三重影身接连现形。识破替身，避开分身的夹击，最后在九印齐开的攻势下撑过三十五秒。']
++],[
++['初踏冰原','冰雕与雪地行者','snow1','寒风把追兵冻成了冰雕。冲过去推倒第一座，让滑行的冰块替你撞开雪道。'],
++['万丈冰川','深渊冰虫','snow2','冰壁上的箭矢搭成一截短梯。趁冰虫钻出裂缝之前，借墙反跳攀上龙骨。'],
++['极夜寒途','雪原巨人','snow3','暴雪吞没了最后一缕天光。守住营火，别让盗火雪貂把你仅剩的暖意叼走。'],
++['雪崩之巅','白夜狼王','snow4','身后的雪脊轰然坍塌。借坡顶跃起，落地前急坠加速，冲出狼王的包围。'],
++['极光天境','极光双子','snow5','两道极光在云端交错。冲过光门改变颜色，沿倒悬的轨道追上双子。'],
++['永冬龙巢','霜骸 · 永冬巨龙','dragon','龙息撕开了巢穴上空的冰雾。避开扫过雪原的光束，贴近巨龙，逐一击碎六处冰甲。'],
++['零度神域','凛冬神女 · 斯卡蒂','skadi','斯卡蒂在极夜尽头拔剑。趁六颗星核依次解封，逐一击碎它们，迎战最后的风雪。'],
++['绝望的同盟','武士将军 × 忍者大师','oath','冰海尽头，两位宿敌并肩而立。两人会平分每一镖的伤害，直到一人退场。']
++]];
++
++
++// 冰海断刃台。固定地形按双像素绘制，独立的雪线不消耗战斗随机数。
++let oathVista=null;
++function frostOath(t){
++ if(!oathVista){
++  const im=oathVista=document.createElement('canvas'); im.width=480;im.height=270;
++  const a=im.getContext('2d');let state=37178;
++  const rnd=()=>((state=state*16807%2147483647)/2147483647);
++  const r=(x,y,w,h,c)=>{a.fillStyle=c;a.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))};
++  const ln=(x,y,u,v,c,h=1)=>{const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))));for(let i=0;i<=n;i++)r(x+(u-x)*i/n,y+(v-y)*i/n,h,h,c)};
++  const disk=(x,y,k,c)=>{for(let i=-k;i<=k;i++){const m=Math.sqrt(k*k-i*i)|0;r(x-m,y+i,2*m+1,1,c)}};
++  const grad=a.createLinearGradient(0,30,0,232);['#0a0d26','#1d214a','#494371','#995370','#231937'].forEach((c,i)=>grad.addColorStop(i*.25,c));
++  r(0,0,480,270,grad);
++  for(let i=0;i<290;i++){let x=rnd()*480,y=rnd()*140;r(x,y,1,1,i%4?'#766a9d':'#aeb6de');if(i%25===2){r(x-1,y,3,1,'#8e8baf');r(x,y-1,1,3,'#b7c3df')}}
++  for(let k=0;k<2;k++)for(let x=0;x<480;x+=2){
++   const y=71+16*Math.sin(x*.024+k)+9*Math.cos(x*.046)+k*12+10*Math.sin(x*.01);
++   for(let i=0;i<12;i++){a.globalAlpha=(1-i/12)*.18;r(x,y-i*(3+Math.sin(x*.078)),2,4+Math.sin(x*.078),k?'#d983e3':'#47ffd9')}
++  }
++  a.globalAlpha=1;
++  const X=218,Y=113;
++  const glow=a.createRadialGradient(X,Y,22,X,Y,106);
++  glow.addColorStop(0,'#e5688699');glow.addColorStop(1,'#92235600');r(85,0,260,222,glow);
++  disk(X,Y,49,'#d7828b');disk(X,Y,46,'#f4bead');disk(X+2,Y-1,44,'#281c46');
++  for(let j=-43;j<=43;j++){const q=Math.sqrt(43*43-j*j);r(X+2-q,Y-1+j,2*q,1,j<-11?'#161635':j<14?'#201937':'#301e42')}
++  for(let i=0;i<52;i++){
++   const y=92+rnd()*60,x=i%2?260+rnd()*185:rnd()*190;
++   r(x,y,14+rnd()*75,1+rnd()*2,'#2820469c');r(x+5,y+3,10+rnd()*27,1,'#373056aa')
++  }
++  for(let i=0;i<3;i++)for(let x=0;x<480;x++){
++   const h=136+i*21+11*Math.sin(x*.049+i*2.2)+4*Math.sin(x*.216+i)+6*Math.sin(x*.11+i*3)+rnd()*2;
++   r(x,h,1,220-h,['#413558','#282849','#191c39'][i]);r(x,h,1,1+rnd()*3,['#866485','#525376','#3b3a62'][i])
++  }
++  // 远岸的断塔和坍塌拱廊
++  for(const [x,y,w] of [[75,124,15],[102,149,9],[122,136,12],[330,128,16],[353,111,10],[373,147,9],[401,133,21]]){
++   r(x,y,w,191-y,'#191a37');r(x+1,y+1,3,174-y,'#303054');r(x-2,y+2,w+4,2,'#12172e');
++   for(let j=0;j<w;j+=5)r(x+j,y-3-rnd()*5,3,9,'#1a1936');
++   for(let z=y+8;z<169;z+=10)r(x+w*.5,z,2,5,z%3?'#695774':'#e38772');
++  }
++  r(0,187,480,43,'#1e1e3d');
++  for(let y=187;y<230;y++)r(X-12-rnd()*22,y,20+rnd()*30,1,y%3?'#644062':'#373053');
++  for(let j=0;j<270;j++)r(rnd()*480,187+rnd()*43,2+rnd()*22,1,j%4?'#292b4c':'#423150');
++  for(let side=0;side<2;side++){
++   a.save();if(side){a.translate(480,0);a.scale(-1,1)}
++   const rim=side?'#3f7886':'#8f476a',shine=side?'#68a4a7':'#bb6876';
++   for(let x=0;x<146;x++){
++    let top=114+Math.floor(x*.82)+10*Math.sin(x*.09)+rnd()*5;
++    r(x,top,1,230-top,'#10132b');r(x,top,1,2+rnd()*3,'#343353')
++   }
++   // 两把在雪中折断的巨刃
++   for(let j=0;j<138;j++){
++    const x=42+Math.floor(j*.24),y=85+j,w=j<10?6:j<35?4:13;
++    r(x-w,y,w*2,1,'#100e23');r(x-w+2,y,3,1,rim);
++    if(j<35)r(x-2,y,5,1,j%4===0?'#73506e':'#211936');
++    else {r(x+2,y,8,1,'#24213e');if(j%20<6)r(x-4,y,2,1,shine)}
++   }
++   ln(20,126,86,109,'#100d24',7);ln(20,125,86,108,rim,2);
++   disk(53,120,10,'#151029');disk(53,120,6,rim);disk(53,120,4,'#231934');r(52,117,2,6,shine);
++   for(let i=0;i<24;i++){
++    const x=53+i*5,y=120+i*4+9*Math.sin(i*.15);
++    ln(x,y,x+6,y+5,'#100f25',2);
++    if(i%2===0){ln(x+1,y-1,x+6,y+3,rim);ln(x-1,y+2,x+4,y+6,'#0f1023')}
++   }
++   for(let i=0;i<27;i++){const x=rnd()*140,y=204+rnd()*20;ln(x,y,x+8,y+11,'#171831',5);ln(x,y,x+9,y+11,rim)}
++   a.restore()
++  }
++  r(0,230,480,40,'#0e1128');r(0,230,480,2,'#8e96c7');r(0,232,480,3,'#46466e');
++  for(let x=0;x<480;x+=24){r(x,235,22,8,'#20203f');r(x,235,21,1,'#414768');r(x+3,236,7,1,'#5e5986');r(x+5,232,1,3,'#272745')}
++ }
++ ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(oathVista,0,0,960,540);
++ for(let k=0;k<72;k++){
++  const x=(k*211+970+12*Math.sin(t+k)-t*(6+k%9)%960)%960,y=76+(k*57+t*(9+k%14))%377;
++  snR(x,y,k%3+1,2,k%2?'#bfe9ff62':'#fdb2bd63')
++ }
++ ctx.restore()
++}
++
++
++const stageTone37=['#c6a2ff','#85edba','#ffab75','#ffd178','#84eeff'];
++const stageTint37=['#372759','#113d3e','#55243b','#563442','#183d65'];
++function stageType37(s){
++ return s.alliance?'双首领':s.duel||s.kage?'决斗':s.hiddenBoss?'隐藏':s.hasBoss?'首领':s.elite?'精英':s.rope?'绳桥':s.type==='v'?'攀登':s.type==='f'?'浮岛':'疾行'
++}
++function stagePic37(kind,x,y,t){
++ const f=Math.floor(t*5)%4,bob=3*Math.sin(t*3),c=G.chapterId+1;
++ const put=(im,xx=0,yy=0,h=145,opt={})=>en_put(im,x+xx,y+yy,{sc:Math.min(h/im.height,328/im.width),...opt});
++ const rock=(dx,dy,w)=>{
++  snR(x+dx-w/2,y+dy,w,15,'#25273d');snR(x+dx-w/2,y+dy,w,4,stageTone37[c]);
++  for(let k=0;k<6;k++)snR(x+dx-w/2+9+k*(w-15)/6,y+dy+7,8,7+(k*17)%19,'#38355b');
++ };
++ const rope=()=>{for(let i=-186;i<188;i+=9){snR(x+i,y-46,10,7,'#64415a');snR(x+i,y-46,8,3,'#ffe6a3');snR(x+i,y-43,3,2,'#bc7859')}};
++ if(['dragon','skadi','shogun','ninja','tree','molten'].includes(kind)){
++  put(relicBoss(kind,f,kind==='skadi'?2:1,false),0,5+bob,kind==='ninja'?184:207);return
++ }
++ if(['zhenyu','chronos','iris','pathos','anubis'].includes(kind)){
++  ctx.save();ctx.translate(x,y);let z=({zhenyu:.93,chronos:1.04,iris:1.2,pathos:.95,anubis:.90})[kind];ctx.scale(z,z);
++  SL_BOSSES.find(v=>v.id===kind).draw(0,-2,t,1,0,0);ctx.restore();return
++ }
++ if(kind.startsWith('duel')){
++  const n=Number(kind.at(-1));duelPortrait(x,y,n-1,n===1?1:n,t,null,0,.81);return
++ }
++ if(kind==='kage'||kind==='oath'){
++  const two=kind==='oath';
++  if(two){ctx.save();ctx.translate(x-79,y-4);ctx.scale(-1,1);duelPortrait(0,0,2,3,t,null,0,.55);ctx.restore()}
++  stampShot(kageSprite(3,null,f),x+(two?77:0),y-(two?84:99)+bob,0,two?1.87:2.4);return
++ }
++ switch(kind){
++ case 'ronin':put(en_ronin(f,false));break;
++ case 'ambush':put(en_ronin(f,true),-46,2,132);put(en_diver(f),72,-83+bob,85);break;
++ case 'rope':rope();put(en_diver(f),-57,-73+bob,101);put(en_ronin(f,false),56,-46,108);break;
++ case 'islands':rock(-102,0,124);rock(108,-55,106);rock(-2,-135,82);put(en_echoFrame(f),-65+23*Math.sin(t*2),-36-53*Math.abs(Math.cos(t*2)),83);break;
++ case 'echo':for(let j=2;j>=0;j--)put(en_echoFrame((f+2*j)%8),57-j*58,-6+bob,136,{al:1-j*.33});break;
++ case 'witch':put(en_witch(f%2,true),0,-9+bob,150);break;
++ case 'mimic':put(en_mimic(f),0,-16+bob,125);break;
++ case 'flyer':rope();put(en_flyer(f),0,-53+bob,122);break;
++ case 'clouds':rock(-52,0,163);put(en_echoFrame(f),-58,0,118);put(en_flyer(f),84,-69-bob,94);break;
++ case 'magma':put(en_magma(f,true),0,-3,133);break;
++ case 'bat':put(en_bat(f),0,-28+bob,124);break;
++ case 'ash':put(en_ash(f),0,-16+bob,148);break;
++ case 'hotrope':rope();put(en_ash(f),-70,-60+bob,103);put(en_witch(f%2,false),57,-47,130);break;
++ case 'swarm':for(let j=-1;j<2;j++)put(en_bat((f+j+4)%4),j*108,-19+Math.sin(t*4+j)*5-(j?70:0),j?62:96);break;
++ case 'mummy':put(en_mummy(f),-31,0,149);put(en_tumble(),79,-2,68,{rot:t});break;
++ case 'sandworm':put(en_worm(),0,7,143);break;
++ case 'hourglass':put(en_hourglass(f),0,-19+bob,145);break;
++ case 'puppet':put(en_puppet(f),0,0,156);break;
++ case 'beetle':rock(0,-3,155);put(en_beetle(f),0,-22+bob,110);break;
++ case 'snow1':glPut('penguin',x-70,y-100,4,0,f);glPut('porcupine',x+68,y-67,3.6,0,f);break;
++ case 'snow2':glPut('worm',x-24,y-85,5,1.57,f);glPut('bell',x+99,y-143,2.4);break;
++ case 'snow3':case 'snow4':put(iceCreature(kind==='snow3'?'giant':'alpha',f,true),0,5,169);break;
++ case 'snow5':for(const j of [-1,1])glPut(j>0?'twin':'duskTwin',x+j*78,y-97+j*24,3.6,j*.09,f);break;
++ }
++}
++function stageScene37(id,t,kind){
++ const c=stageTone37[id],tone=stageTint37[id];
++ ctx.save();ctx.beginPath();ctx.rect(499,87,424,238);ctx.clip();
++ if(kind==='oath'){
++  ctx.save();ctx.translate(499,57);ctx.scale(.52,.59);frostOath(t);ctx.restore()
++ }else{
++ const g=ctx.createLinearGradient(0,88,0,323);g.addColorStop(0,'#0b1024');g.addColorStop(.8,tone);g.addColorStop(1,'#10152b');snR(499,87,425,240,g);
++ en_glow(710,207,178,c,.22);
++ for(let i=0;i<57;i++)snR(499+(37*i+Math.floor(6*t))%424,95+((i*71)%165),2,2,c+'73');
++ for(let y=-55;y<=55;y+=2){const n=Math.round(Math.sqrt(3025-y*y));snR(791-n,175+y,n*2,2,c+'4b')}
++ for(let k=0;k<3;k++)for(let j=0;j<214;j++){
++  const h=194+k*43+19*Math.sin(j*.06+k)+8*Math.cos(j*.16+k*5)+Math.sin(j*.31+3)*4;
++  snR(499+2*j,h,2,332-h,['#16193066','#10162f96','#0b1023c2'][k])
++ }
++ for(let u of [-1,1]){
++  ctx.save();ctx.translate(711,0);ctx.scale(u,1);
++  for(let j=0;j<3;j++){
++   const x=121+j*38,y=245-j*28;
++   if(id===1||id===4){
++    snR(x-2,y-33,6,112,'#091529');
++    for(let q=0;q<4;q++)for(let h=0;h<12;h++){let w=(h+q*2)*1.6;snR(x-w,y-60+q*22+h*3,2*w+1,3,id===4&&h===1?'#628ba9':'#0a192c')}
++   }else if(id===3){
++    snR(x,y-56,19,136,'#1c1726');snR(x+12,y-56,6,120,'#3f2633');snR(x-4,y-60,27,8,'#281c28');snR(x+5,y-39,3,7,'#bf8045')
++   }else if(id===0){
++    snR(x-14,y-10,28,120,'#10112a');for(let q=0;q<3;q++){for(let i=0;i<8;i++)snR(x-i*3-6,y-32+q*26+i*2,12+6*i,3,'#10112a');snR(x-5,y-9+q*26,7,6,'#ffad6a')}
++   }else{
++    for(let h=0;h<110;h++)snR(x-h*.12,y+h-35,10+h*.21,2,'#1e1527');
++    snR(x-2,y+20,3,30,'#c45237');snR(x+2,y+12,3,13,'#f3784e')
++   }
++  }ctx.restore()
+  }
+-
+- ctx.fillStyle='#8b7fd4';
+- ctx.font='bold 15px "Courier New",monospace';
+- ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格 · ESC 返回',W/2,H-30);
++ snR(499,300,424,2,c+'70');snR(499,302,424,30,'#0b1023');for(let i=0;i<16;i++)snR(502+i*27,303,24,4,tone);
++ }
++ stagePic37(kind,711,299,t);ctx.restore()
+ }
+ 
+-// ==================== 选关滚动（防止关卡多时显示不全）====================
+-const SS_VIS_TOP=110, SS_VIS_BOT=460;
+-function stageScrollMax(n){
+-  const startY=200,itemH=68;
+-  const lastCenter=startY+(n-1)*itemH;
+-  return Math.max(0, lastCenter-(SS_VIS_BOT-34));
++// 选关预览和点击共用同一组行坐标。全部关卡在一屏内可见。
++function route37(){return chapterOf(G.chapterId).stages}
++function spacing37(){return Math.floor(396/route37().length)}
++function hit37(x,y){
++ if(x>=499&&x<=923&&y>=434&&y<=477)return G.stageSel;
++ const i=Math.floor((y-86)/spacing37());
++ return x>=37&&x<=471&&i>=0&&i<route37().length?i:-1
+ }
+-function clampStageScroll(n){
+-  if(typeof G.stageScroll!=='number'||isNaN(G.stageScroll))G.stageScroll=0;
+-  G.stageScroll=Math.max(0,Math.min(stageScrollMax(n),G.stageScroll));
++function done37(s,i){return s.alliance?oathWon:s.kage?kageWin:s.duel?duelWins[G.chapterId]:(progress[G.chapterId]??-1)>=i}
++function reason37(s,i){
++ if(s.alliance)return '通关「零度神域」后开放';
++ if(s.duel||s.kage){
++  if((progress[G.chapterId]??-1)<5)return '通关本章主线首领后开放';
++  if(s.duel>1)return '击败「'+duelNames[s.duel-2]+'」后开放'
++ }
++ return '通关「'+journey37[G.chapterId+1][Math.max(0,i-1)][0]+'」后开放'
+ }
+-function ensureStageVisible(i,n){
+-  if(typeof n!=='number')n=chapterOf(G.chapterId).stages.length;
+-  const startY=200,itemH=68;
+-  const c=startY+i*itemH;
+-  const vis=c-G.stageScroll;
+-  if(vis<SS_VIS_TOP+34)G.stageScroll=c-(SS_VIS_TOP+34);
+-  else if(vis>SS_VIS_BOT-34)G.stageScroll=c-(SS_VIS_BOT-34);
+-  clampStageScroll(n);
++function enter37(i){
++ const s=route37()[i];if(!s)return;G.stageSel=i;
++ if(!isStageUnlocked(G.chapterId,i))return;
++ if(s.alliance){openOath();return}
++ G.stageId=i;G.state='difficulty';G.diffSel=G.difficulty
+ }
+-
++function move37(dir){G.stageSel=clamp(G.stageSel+dir,0,route37().length-1)}
+ function drawStageSelect(){
+- if(G.chapterId===3){winterSelect();return;}
+- ctx.textAlign='center';
+- ctx.textBaseline='middle';
+- const ch=chapterOf(G.chapterId);
+- ctx.fillStyle=ch.accent;
+- ctx.font='bold 42px "Courier New",monospace';
+- ctx.fillText((ch.label||ch.name)+' · '+ch.short,W/2,60);
+-
+- const stages=ch.stages;
+- const startY=200,itemH=68;
+- clampStageScroll(stages.length);
+- // 上下滚动指示
+- const sMax=stageScrollMax(stages.length);
+- if(sMax>0){
+-  ctx.font='bold 20px "Courier New",monospace';
+-  if(G.stageScroll>0){ ctx.fillStyle='#ffd166';ctx.fillText('▲',W/2,98); }
+-  if(G.stageScroll<sMax-1){ ctx.fillStyle='#ffd166';ctx.fillText('▼',W/2,H-66); }
+- }
+- stages.forEach((s,i)=>{
+-  const y=startY+i*itemH-G.stageScroll;
+-  if(y<SS_VIS_TOP-40||y>SS_VIS_BOT+40)return;   // 视口外裁剪
+-  const unlocked=isStageUnlocked(G.chapterId,i);
+-  const cleared=s.kage?kageWin:s.duel?duelWins[G.chapterId]:(progress[G.chapterId]??-1)>=i;
+-  const sel=i===G.stageSel;
+-  if(sel&&unlocked){
+-   const pulse=0.5+Math.sin(G.t*5)*0.5;
+-   ctx.fillStyle='rgba(0,0,0,0.55)';
+-   ctx.fillRect(W/2-360,y-30,720,60);
+-   ctx.strokeStyle=ch.accent;
+-   ctx.lineWidth=3;
+-   ctx.strokeRect(W/2-360,y-30,720,60);
+-   ctx.globalAlpha=0.18+pulse*0.2;
+-   ctx.fillStyle=ch.accent;
+-   ctx.fillRect(W/2-360,y-30,720,60);
+-   ctx.globalAlpha=1;
+-  }else if(unlocked){
+-   ctx.fillStyle='rgba(0,0,0,0.3)';
+-   ctx.fillRect(W/2-340,y-28,680,56);
+-  }
+-  ctx.fillStyle=!unlocked?'#3a2f4a':(sel?ch.accent:'#c4b5ff');
+-  ctx.font='bold 22px "Courier New",monospace';
+-  ctx.textAlign='left';
+-  ctx.fillText(s.name,W/2-340,y-6);
+-  ctx.font='14px "Courier New",monospace';
+-  ctx.fillStyle=!unlocked?'#3a2f4a':(sel?'#e0d8ff':'#5a4f8a');
+-  ctx.fillText(unlocked?s.desc:s.kage?'击败第三章主线首领后开启':s.duel?((progress[G.chapterId]??-1)<5?'击败本章主线首领后开启':'需先击败 '+duelNames[G.chapterId-1]):'🔒 未解锁',W/2-340,y+16);
+-  // 通关标记 + BOSS 难度评分
+-  if(s.hasBoss||s.hiddenBoss){
+-   const sc=bossScore(G.chapterId,i);
+-   if(sc!=null){
+-    ctx.fillStyle=!unlocked?'#3a2f4a':'#ffd166';
+-    ctx.font='bold 15px "Courier New",monospace';
+-    ctx.textAlign='right';
+-    ctx.fillText('难度 '+sc.toFixed(1),W/2+292,y);
+-   }
+-  }
+-  if(cleared){
+-   ctx.fillStyle='#ffd166';
+-   ctx.font='bold 20px "Courier New",monospace';
+-   ctx.textAlign='right';
+-   ctx.fillText('✓',W/2+330,y);
+-  }
+-  ctx.textAlign='center';
+- });
++ const id=G.chapterId+1,ch=CHAPTERS[id],list=ch.stages,accent=stageTone37[id],tone=stageTint37[id];
++ const t=performance.now()/1000,space=spacing37(),count=list.filter(done37).length;
++ const gold='#ffda91',white='#f3f3ff',muted='#aab2d0';
++ G.stageSel=clamp(G.stageSel,0,list.length-1);
++ const idx=G.stageSel,s=list[idx],active=isStageUnlocked(G.chapterId,idx);
++ const txt=(text,x,y,sz,col=white,align='left',bold=true)=>{
++  ctx.textBaseline='middle';ctx.textAlign=align;ctx.font=(bold?'bold ':'')+sz+'px "Microsoft YaHei",sans-serif';ctx.fillStyle=col;ctx.fillText(text,x,y)
++ };
++ ctx.save();ctx.imageSmoothingEnabled=false;
++ snR(0,0,960,540,'#080c1c');
++ const bg=ctx.createLinearGradient(670,0,960,510);bg.addColorStop(0,'#0e1125');bg.addColorStop(1,tone);
++ snR(0,0,960,540,bg);
++ for(let i=0;i<42;i++)snR((i*331)%960,8+(i*83)%529,2,2,accent+'44');
++ snR(38,72,884,1,accent+'58');snR(38,70,82,3,accent);
++ txt(ch.label+'   /   '+ch.name.split(' · ').pop(),134,42,26,accent);
++ txt(snowTrial?'独立试玩':'章节进度',682,43,14,muted,'right');
++ for(let j=0;j<list.length;j++)snR(702+j*146/list.length,40,Math.floor(146/list.length)-3,6,done37(list[j],j)?accent:'#49506a');
++ txt(count+' / '+list.length,920,43,18,white,'right');
++ for(let i=0;i<list.length;i++){
++  const st=list[i],y=86+i*space,h=space-5,cy=y+h/2,on=i===idx,unlocked=isStageUnlocked(id-1,i),done=done37(st,i);
++  const name=journey37[id][i][0],type=stageType37(st),score=bossScore(id-1,i);
++  const hue=st.alliance?'#ff9b91':st.hiddenBoss?'#d7adff':st.hasBoss?gold:accent;
++  snR(37,y,434,h,on?accent:'#242b46');snR(38,y+1,432,h-2,on?tone:'#11172c');
++  if(on){snR(37,y,5,h,accent);snR(43,y+2,426,h-4,accent+'0d')}
++  txt((id||'序')+'-'+(i+1),57,cy,15,on?accent:unlocked?'#a7bada':'#8088a6');
++  txt(name,111,cy,18,on?white:unlocked?'#dce5fa':'#969fbb');
++  txt(type,307,cy,14,hue,'center');
++  if(score!==null)txt('难度 '+score.toFixed(1),417,cy,14,gold,'right');
++  const x=444;
++  if(done){
++   for(let k=0;k<4;k++)snR(x-7+2*k,cy+2*k-2,3,3,'#7ceec4');
++   for(let k=0;k<6;k++)snR(x-1+2*k,cy+4-2*k,3,3,'#7ceec4')
++  }else if(!unlocked){
++   snR(x-5,cy-8,10,10,'#848bab');snR(x-3,cy-6,6,7,on?tone:'#11172c');snR(x-7,cy-1,14,10,'#848bab');snR(x-1,cy+2,2,4,'#15172b')
++  }else for(let k=-3;k<=3;k++)snR(x+1-2*Math.abs(k),cy+2*k,4,2,accent)
++ }
++ const [title,who,pic,story]=journey37[id][idx];
++ snR(497,85,428,394,accent+'88');snR(499,87,424,390,'#10152a');
++ stageScene37(id,t,pic);
++ snR(499,325,424,1,accent+'65');
++ const grade=bossScore(id-1,idx);
++ if(grade!=null){snR(510,98,87,25,'#0d0e20eb');txt('难度 '+grade.toFixed(1),554,111,14,gold,'center')}
++ txt(who,520,351,21,accent);
++ let cut=Math.ceil(story.length/2);
++ for(let k=0;k<8;k++){
++  let sep=[cut+k,cut-k].find(d=>/[。！？，、]/.test(story[d-1])&&Math.max(d,story.length-d)<=23);
++  if(sep){cut=sep;break}
++ }
++ if(/[。！？，、]/.test(story[cut]))cut++;
++ txt(story.slice(0,cut),520,385,16,white,'left',false);txt(story.slice(cut),520,409,16,white,'left',false);
++ snR(499,434,424,43,active?accent:'#262d47');
++ txt(active?(s.alliance?'进入双首领试炼   ›':done37(s,idx)?'再次挑战   ›':'进入关卡   ›'):reason37(s,idx),711,456,17,active?'#0c1221':'#bdc5db','center');
++ txt('↑ ↓   浏览关卡       Enter   确认',39,509,15,'#c3cce3');
++ txt('返回章节    Esc',919,509,16,accent,'right');
++ ctx.restore()
++}
++let oathFrame=null,oathWon=saveStore.getItem('ninja_oath_v37')==='1';
++function reset37Keys(){
++ for(const k in keys)keys[k]=false;
++ for(const k in justPressed)delete justPressed[k];
++ ssDrag=null
++}
++function openOath(){
++ if(oathFrame)return;
++ reset37Keys();
++ const doc=document.getElementById('oath37').textContent;
++ const view=oathFrame=document.createElement('iframe');
++ view.title='绝望的同盟';view.style.cssText='position:fixed;inset:0;width:100%;height:100%;background:#090718;border:0;z-index:100000';
++ view.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(doc),x=>x.charCodeAt(0)));
++ view.onload=()=>{if(oathFrame===view)view.contentWindow.focus()};
++ document.body.append(view);holdAudio();view.focus()
++}
++addEventListener('message',e=>{
++ if(!oathFrame||e.source!==oathFrame.contentWindow)return;
++ if(e.data==='alliance-victory'){
++  oathWon=true;try{saveStore.setItem('ninja_oath_v37','1')}catch{}
++ }else if(e.data==='alliance-back'){
++  const old=oathFrame;oathFrame=null;old.remove();reset37Keys();G.state='stage';G.stageSel=7;window.focus();lastTime=performance.now();holdAudio();
++ }
++});
+ 
+- ctx.fillStyle='#8b7fd4';
+- ctx.font='bold 15px "Courier New",monospace';
+- ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格 · 滚轮或拖动能上下拉 · ESC 返回',W/2,H-40);
+-}
+ 
+ function drawDifficulty(){
+@@ -15891,25 +16087,7 @@ function update(dt){
+ 
+  if(G.state==='stage'){
+-  const chapter=chapterOf(G.chapterId);
+-  const stages=chapter.stages;
+-  if(justPressed.ArrowUp||justPressed.KeyW){
+-   for(let i=G.stageSel-1;i>=0;i--){
+-    if(isStageUnlocked(G.chapterId,i)){G.stageSel=i;break;}
+-   }
+-   ensureStageVisible(G.stageSel,stages.length);
+-  }
+-  if(justPressed.ArrowDown||justPressed.KeyS){
+-   for(let i=G.stageSel+1;i<stages.length;i++){
+-    if(isStageUnlocked(G.chapterId,i)){G.stageSel=i;break;}
+-   }
+-   ensureStageVisible(G.stageSel,stages.length);
+-  }
+-  if(justPressed.Space||justPressed.Enter){
+-   if(isStageUnlocked(G.chapterId,G.stageSel)){
+-    G.stageId=G.stageSel;
+-    G.state='difficulty';
+-    G.diffSel=G.difficulty;
+-   }
+-  }
++  if(justPressed.ArrowUp||justPressed.KeyW)move37(-1);
++  if(justPressed.ArrowDown||justPressed.KeyS)move37(1);
++  if(justPressed.Space||justPressed.Enter)enter37(G.stageSel);
+   if(justPressed.Escape)G.state='chapter';
+   return;
+@@ -17750,7 +17928,9 @@ canvas.addEventListener('pointerdown',e=>{
+  if(G.state==='chapter'){
+   const startY=118,itemH=58;
++  const chooseY=x>=499&&x<=925&&y>=85&&y<=435?startY+G.chapterSel*itemH:y;
++  if((x<37||x>471)&&!(x>=499&&x<=925&&y>=85&&y<=435)&&y<=H-65)return;
+   for(let i=0;i<=CHAPTERS.length;i++){
+    const yy=startY+i*itemH;
+-   if(y>yy-28&&y<yy+28){
++   if(chooseY>yy-28&&chooseY<yy+28){
+     if(i===CHAPTERS.length){ G.chapterSel=i; enterSpriteTest(); return; }
+     if(isChapterUnlocked(i-1)){
+@@ -17768,22 +17948,9 @@ canvas.addEventListener('pointerdown',e=>{
+  if(G.state==='sprite_test')return;
+ 
+- // ===== 关卡选择（关键修复：不跳过任何关，用下标直接进入）=====
+  if(G.state==='stage'){
+-  const chapter=chapterOf(G.chapterId);
+-  const stages=chapter.stages;
+-  const startY=200,itemH=68;
+-  // 记录按下位置：拖动=上下拉列表；抬起且未移动才算点击选关
+-  ssDrag={y0:y,scroll0:G.stageScroll,moved:false,hit:-1};
+-  if(G.chapterId===3){
+-   if(y>491&&x>637){G.state='chapter';ssDrag=null;return;}
+-   const i=Math.round((y-114)/54);
+-   if(x>=66&&x<=544&&i>=0&&i<7&&Math.abs(y-114-i*54)<=25)ssDrag.hit=i;
+-   return;
+-  }
+-  for(let i=0;i<stages.length;i++){
+-   const yy=startY+i*itemH-G.stageScroll;
+-   if(y>yy-34&&y<yy+34){ ssDrag.hit=i; return; }
+-  }
+-  if(y>H-90)G.state='chapter';
++  if(y>485&&x>725){G.state='chapter';ssDrag=null;return;}
++  const i=hit37(x,y);ssDrag={y0:y,hit:i,moved:false,start:i>=0?i:G.stageSel};
++  if(i>=0)G.stageSel=i;
++  if(canvas.setPointerCapture)try{canvas.setPointerCapture(e.pointerId)}catch{}
+   return;
+  }
+@@ -17841,17 +18008,14 @@ canvas.addEventListener('pointerdown',e=>{
+ },{passive:false});
+ 
+-// ==================== 选关：拖动 / 滚轮上下拉 ====================
+ let ssDrag=null;
+ canvas.addEventListener('pointermove',e=>{
+- if(G.state!=='stage'||!ssDrag)return;
+- const rect=canvas.getBoundingClientRect();
+- const gy=((e.clientY-rect.top)/rect.height)*H;
+- const dy=gy-ssDrag.y0;
+- if(Math.abs(dy)>8)ssDrag.moved=true;
+- if(ssDrag.moved){
+-  G.stageScroll=ssDrag.scroll0-dy;
+-  clampStageScroll(chapterOf(G.chapterId).stages.length);
+- }
+-},{passive:false});
++ if(G.state!=='stage'||oathFrame)return;
++ const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
++ const ix=hit37(x,y);
++ if(!ssDrag){if(e.pointerType==='mouse'&&ix>=0)G.stageSel=ix;return}
++ if(Math.abs(y-ssDrag.y0)>8)ssDrag.moved=true;
++ if(ssDrag.moved)G.stageSel=ix>=0&&x<480?ix:clamp(ssDrag.start+Math.round((ssDrag.y0-y)/spacing37()),0,route37().length-1);
++});
++
+ canvas.addEventListener('pointermove',e=>{
+  if(G.state!=='gacha'||!G.gachaDrag)return;
+@@ -17874,11 +18038,9 @@ canvas.addEventListener('pointerup',e=>{
+  const d=ssDrag; ssDrag=null;
+  if(!d||d.moved||d.hit<0)return;
+- if(isStageUnlocked(G.chapterId,d.hit)){
+-  G.stageId=d.hit; G.stageSel=d.hit;
+-  G.diffSel=G.difficulty;
+-  G.state='difficulty';
+- }else showMsg('🔒 请先通关上一关',1.5);
++ const r=canvas.getBoundingClientRect();
++ if(hit37((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)===d.hit)enter37(d.hit);
+ });
+-canvas.addEventListener('pointercancel',()=>{ G.gachaDrag=null; G.shopDrag=null; });
++canvas.addEventListener('pointercancel',()=>{ssDrag=null;G.gachaDrag=null;G.shopDrag=null;});
++
+ canvas.addEventListener('wheel',e=>{
+  if(G.state==='shop'){
+@@ -17896,6 +18058,5 @@ canvas.addEventListener('wheel',e=>{
+  }
+  if(G.state!=='stage')return;
+- G.stageScroll+=Math.sign(e.deltaY)*48;
+- clampStageScroll(chapterOf(G.chapterId).stages.length);
++ move37(Math.sign(e.deltaY));
+  e.preventDefault();
+ },{passive:false});
+@@ -19076,35 +19237,5 @@ function winterCostume(){
+  }
+ }
+-function winterSelect(){
+- const frame=Math.floor(performance.now()/225)%4,hidden=G.stageSel===6;
+- ctx.save();snR(0,0,960,540,'#040c29a8');
+- snR(68,76,831,2,'#49618a');
+- snText('第四章  ·  极夜冰原',250,45,snowIce,31);
+- snText(snowTrial?'独立试玩   /   不写入正式存档':'故事模式   /   '+Math.max(0,(progress[3]??-1)+1)+' 关已通过',774,47,snowGold,16);
+- for(let i=0;i<7;i++){
+-  const a=CH4.stages[i],y=114+i*54,on=i===G.stageSel,open=isStageUnlocked(3,i);
+-  snR(66,y-23,478,48,on?'#16405b':'#0b1533e8');
+-  if(on){ctx.strokeStyle=snowMint;ctx.lineWidth=2;ctx.strokeRect(66,y-23,478,48);}
+-  snR(66,y-23,5,48,open?i===6?snowViolet:snowMint:'#3e4d6a');
+-  ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 18px "Microsoft YaHei",sans-serif';
+-  ctx.fillStyle=open?on?snowMint:'#e0edff':'#8a99b5';ctx.fillText(a.name,85,y-8);
+-  ctx.font='13px "Microsoft YaHei",sans-serif';ctx.fillStyle=open?'#bdd6f5':'#7986a6';
+-  ctx.fillText(a.desc,85,y+11);
+-  snText(!open?'未解锁':progress[3]>=i?'已通过':i>=5?'难度 '+bossScore(3,i).toFixed(1):on?'▶':'',492,y,open?snowGold:'#8a99b5',14);
+- }
+- const x=737;
+- en_glow(x,243,201,hidden?'#65469c':'#28629c',.6);
+- if(G.stageSel===0){glPut('penguin',x-75,277,5,.1,frame);glPut('porcupine',x+59,301,4,0,frame);}
+- else if(G.stageSel===1){glPut('worm',x-26,274,6,1.57,frame);glPut('bell',x+85,168,3);}
+- else if(G.stageSel===2||G.stageSel===3)en_put(iceCreature(G.stageSel===2?'giant':'alpha',frame,true),x,344,{sc:G.stageSel===2?3:3.5});
+- else if(G.stageSel===4)for(const j of [-1,1]){en_glow(x+j*78,240,100,j>0?snowMint:snowViolet,.86);glPut(j>0?'twin':'duskTwin',x+j*78,257+j*30,4,j*.09,frame);}
+- else en_put(hidden?iceGoddess(frame,2):iceDragon(frame,1),x,374,{sc:hidden?1:.82});
+- snText(['冰雕连锁','深渊冰虫','雪原巨人','白夜狼王','极光双子','霜骸 · 永冬巨龙','凛冬神女 · 斯卡蒂'][G.stageSel],x,389,hidden?snowViolet:snowIce,23);
+- snText(['霜印冻怪 · J 推冰 / ↓ 震碎','贴墙反跳 · 攻击龙骨关节','↓ 点火 · G 补充火种','跳台起飞 · 落地前 ↓ 提速','J 穿门换色 · 轨道上 ↓ 变线','拾球发射手里剑 · 贴近破甲','拾球攻击 · 近身破六星'][G.stageSel],x,429,snowGold,15);
+- snText('近身自动斩 · J 冲刺 · 空格三跳 · ↓ 下压',x,460,'#fff',14);
+- snText('点选关卡或用 ↑ ↓ 和回车进入',234,512,'#d3e3ff',15);
+- snText('返回章节  Esc',810,512,snowGold,15);
+- ctx.restore();
+-}
++
+ function winterGear(id){
+  return en_bake('equipment'+id,26,26,2,a=>{
+@@ -19137,4 +19268,5 @@ function winterGear(id){
+ let lastTime=performance.now();
+ function loop(now){
++ if(oathFrame){lastTime=now;requestAnimationFrame(loop);return;}
+  const dt=clamp((now-lastTime)/1000,0,.05);
+  lastTime=now;

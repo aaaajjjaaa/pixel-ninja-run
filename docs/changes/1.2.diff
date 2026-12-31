@@ -1,0 +1,2701 @@
+diff --git a/1.1/game.html b/1.2/game.html
+--- a/1.1/game.html
++++ b/1.2/game.html
+@@ -198,4 +198,10 @@ const CH1={
+    enemies:['echo','witch'],hazards:['spike','crate','bar','pit','pit','tripVine'],
+    hasBoss:true,bossHp:250},
++  // 1-7：隐藏 BOSS（通关 1-6 后解锁）· 时序暴徒 克罗诺斯
++  // 开局先走一小段「浮板向前跑酷」（约 10~14 个浮岛），跑完再进绳上决战
++  {name:'1-7 时序暴徒',desc:'🔮 隐藏BOSS · 克罗诺斯 · 800血 三阶段 · 时间操控',
++   type:'f',length:0,spawnBase:9,spawnRand:0,introLen:3400,
++   enemies:[],hazards:[],hasBoss:true,bossHp:800,bonusHp:30,
++   bossKind:'chronos',hidden:true,hiddenBoss:true},
+  ]
+ };
+@@ -249,4 +255,9 @@ const CH2={
+    enemies:['bat'],hazards:['spike','crate','vent','vent','lavaPool'],
+    hasBoss:true,bossHp:320},
++  // 2-7：隐藏 BOSS（通关 2-6 后解锁）· 镜之魔女 伊莉丝
++  {name:'2-7 镜之魔女',desc:'🔮 隐藏BOSS · 伊莉丝 · 750血 · 破镜分裂 3 镜像',
++   type:'f',length:0,spawnBase:9,spawnRand:0,introLen:3400,
++   enemies:[],hazards:[],hasBoss:true,bossHp:750,bonusHp:30,
++   bossKind:'iris',hidden:true,hiddenBoss:true},
+  ]
+ };
+@@ -302,4 +313,9 @@ const CH3={
+    hazards:['quicksand'],
+    hasBoss:true,bossHp:480,bossKind:'anubis'},
++  // 3-7：隐藏 BOSS（通关 3-6 后解锁）· 腐化之心 帕托斯
++  {name:'3-7 腐化之心',desc:'🔮 隐藏BOSS · 帕托斯 · 1000血 三阶段 · 腐化侵蚀',
++   type:'f',length:0,spawnBase:9,spawnRand:0,introLen:3400,
++   enemies:[],hazards:[],hasBoss:true,bossHp:1000,bonusHp:30,
++   bossKind:'pathos',hidden:true,hiddenBoss:true},
+  ]
+ };
+@@ -345,7 +361,6 @@ function updateCH3(dt){
+  // 阿努比斯二阶段全屏激光演出
+  if(G.anubisLaser>0)G.anubisLaser=Math.max(0,G.anubisLaser-dt);
+- // 沙幕盲区 / 上下颠倒 / 迷失沙暴推送
++ // 沙幕盲区（上下颠倒 / 封禁已移到全局计时）
+  if(G.blindT>0)G.blindT=Math.max(0,G.blindT-dt);
+- if(G.flipUDT>0)G.flipUDT=Math.max(0,G.flipUDT-dt);
+  if(G.lostStormT>0){ G.lostStormT-=dt; player.worldX+=200*dt;
+   player.worldX=clamp(player.worldX,G.camX+40,G.camX+W-60); }
+@@ -357,7 +372,5 @@ function updateCH3(dt){
+   if(Math.random()<0.5)addParticles(player.worldX+PLAYER_W,player.worldY+player.h*Math.random(),2,'#edc684',40,160);
+  }
+- // BOSS 二阶段封禁：大招 / 武器
+- if(G.ultBanT>0)G.ultBanT=Math.max(0,G.ultBanT-dt);
+- if(G.weaponBanT>0)G.weaponBanT=Math.max(0,G.weaponBanT-dt);
++ // BOSS 封禁倒计时已移到全局计时（updateTimers），这里不再处理
+  // 沙尘暴遮屏：BOSS 技能期间强锁 0.9；关卡中段起雾逐渐加重；否则衰减
+  if(G.sandstormHold>0){ G.sandstormHold-=dt; G.sandstorm=Math.max(G.sandstorm,0.9); }
+@@ -1282,5 +1295,6 @@ function isStageUnlocked(chId,stId){
+ }
+ function chapterBossIndex(ch){
+- for(let i=ch.stages.length-1;i>=0;i--)if(ch.stages[i].hasBoss)return i;
++ // 隐藏 BOSS 关不计入「主线 BOSS 索引」，否则下一章会被隐藏关锁死
++ for(let i=ch.stages.length-1;i>=0;i--)if(ch.stages[i].hasBoss&&!ch.stages[i].hidden)return i;
+  return ch.stages.length-1;
+ }
+@@ -1576,4 +1590,5 @@ const G={
+  endlessTheme:0,endlessThemeT:0,endlessHealT:0,checkpoint:null,checkpointH:0,witchSpawned:0,
+  shake:0,bossTriggered:false,endTimer:0,
++ bossCamX:null,arenaOutT:0,   // BOSS 战：锁定镜头锚点 / 玩家离场计时
+  banner:'',bannerT:0,
+  difficulty:1,diffSel:1,menuSel:0,
+@@ -1627,4 +1642,10 @@ const G={
+  flipUDT:0,                     // 上下颠倒剩余时间（BOSS 技能）
+  speedMul:1,jumpZoneMul:1,      // 流沙带减速 / 跳跃削弱（每帧刷新）
++ // 隐藏 BOSS 克罗诺斯：时间系状态
++ chronosSlow:0,chronosSlowMul:1,chronosSlowT:0,
++ cdDoubleT:0,freezeT:0,
++ chronosLoops:[],chronosBombs:[],chronosShards:[],clockHands:[],
++ irisMirror:0,irisMirrorT:0,irisMirrors:[],irisClones:[],irisSwapImg:[],
++ irisLasers:[],irisTornado:null,irisWalk:0,irisJumpInv:0,irisKaleido:0,irisAtkMul:1,
+  lostStormT:0,                  // 迷失沙暴：持续向右推
+  bossCopies:[],                 // 黄沙分身
+@@ -1873,4 +1894,5 @@ function loadStage(chapterId,stageId){
+  G.stageLength=(stage.type==='v')?0:Math.round(runSeconds()*RUN_PX_PER_SEC);
+  if(stage.introLen)G.stageLength=stage.introLen;
++ // 隐藏 BOSS 关：默认保留一小段浮板跑图（从「直接打 BOSS」进来时 skipRun 已为 true，这里不覆盖）
+  G.state='run';
+  G.mode='story';
+@@ -1883,9 +1905,10 @@ function loadStage(chapterId,stageId){
+  G.particles=[];
+  G.balls=[];
+- G.shurikens=[];
++ G.shurikens=[]; G.irisCd={};
+  G.bullets=[];
+  G.timers=[];
+  G.boss=null;
+  G.bossTriggered=false;
++ G.bossCamX=null;G.arenaOutT=0;
+  G.ropeSolid=false;
+  G.zhenyuBoss=!!stage.bossKind;
+@@ -1899,5 +1922,5 @@ function loadStage(chapterId,stageId){
+  G.bossTime=0;
+  G.echoPath=[];
+- G.invertCtrlT=0;
++ G.invertCtrlT=0;G.corruptStacks=0;G.corruptHits=0;G.corruptStackT=[];G.rootT=0;G.ctrlLock={jump:0,left:0,right:0,down:0};
+  G.gravityInvertT=0;
+  G.noJumpT=0;
+@@ -1929,4 +1952,8 @@ function loadStage(chapterId,stageId){
+  G.geysers=[];G.geyserCd=2;G.blindT=0;G.flipUDT=0;G.lostStormT=0;G.sandstormHold=0;
+  G.speedMul=1;G.jumpZoneMul=1;G.bossCopies=[];G.bossPads=[];
++ G.chronosSlow=0;G.chronosSlowMul=1;G.chronosSlowT=0;G.cdDoubleT=0;G.freezeT=0;
++ G.chronosLoops=[];G.chronosBombs=[];G.chronosShards=[];G.clockHands=[];
++ G.irisMirror=0;G.irisMirrorT=0;G.irisMirrors=[];G.irisClones=[];G.irisSwapImg=[];
++ G.irisLasers=[];G.irisTornado=null;G.irisWalk=0;G.irisJumpInv=0;G.irisKaleido=0;G.irisAtkMul=1;G.irisCd={};
+  G.anubisLaser=0;G.anubisLaserMax=3.4;
+  G.stormBackT=0;G.ultBanT=0;G.weaponBanT=0;G.purplePad=null;G.purpleCd=0;G.pyramid=null;
+@@ -2144,4 +2171,6 @@ function updatePlayer(dt){
+  if(G.darknessT>0)G.darknessT-=dt;
+  if(G.stunT>0)G.stunT-=dt;
++ if(G.rootT>0)G.rootT-=dt;
++ if(G.ctrlLock){G.ctrlLock.jump=Math.max(0,G.ctrlLock.jump-dt);G.ctrlLock.left=Math.max(0,G.ctrlLock.left-dt);G.ctrlLock.right=Math.max(0,G.ctrlLock.right-dt);G.ctrlLock.down=Math.max(0,G.ctrlLock.down-dt);}
+ 
+  const ctrlSign=G.invertCtrlT>0?-1:1;
+@@ -2154,11 +2183,13 @@ function updatePlayer(dt){
+ 
+  // 水平移动
+- if(G.verticalMode){
+-  let mv=0;
+-  if(keys.ArrowLeft||keys.KeyA)mv-=1;
+-  if(keys.ArrowRight||keys.KeyD)mv+=1;
+-  p.worldX+=mv*ctrlSign*340*dt;
+-  p.worldX=clamp(p.worldX,50,W-50);
+- }else if(G.state==='run'){
++   if(G.verticalMode){
++   let mv=0;
++   if(keys.ArrowLeft||keys.KeyA)mv-=1;
++   if(keys.ArrowRight||keys.KeyD)mv+=1;
++   if((mv<0&&(G.ctrlLock&&G.ctrlLock.left>0))||(mv>0&&(G.ctrlLock&&G.ctrlLock.right>0)))mv=0;
++   if(G.rootT>0)mv=0;
++   p.worldX+=mv*ctrlSign*340*dt;
++   p.worldX=clamp(p.worldX,50,W-50);
++  }else if(G.state==='run'){
+   if(G.bossWarnT>0){
+    // BOSS WARNING：停止前冲，等待开战
+@@ -2168,15 +2199,39 @@ function updatePlayer(dt){
+   }
+  }else if(G.state==='boss'){
+-  let mv=0;
++    let mv=0;
+   if(keys.ArrowLeft||keys.KeyA)mv-=1;
+   if(keys.ArrowRight||keys.KeyD)mv+=1;
+-  if(G.stunT<=0)p.worldX+=mv*ctrlSign*340*dt;
+-  // BOSS 竞技场 = 整屏可走（修复「将军向左走后右侧出现空气墙」）
+-  p.worldX=clamp(p.worldX,G.camX+40,G.camX+W-60);
+- }
+-
+- // 冲刺
+- if(justPressed.KeyJ||justPressed.KeyL)doDash();
+- if(justPressed.KeyE)fireSlash();
++  if((mv<0&&(G.ctrlLock&&G.ctrlLock.left>0))||(mv>0&&(G.ctrlLock&&G.ctrlLock.right>0)))mv=0;
++  if(G.rootT>0)mv=0;
++  // 时间减速（克罗诺斯①/⑦）+ 时停（⑤/⑩）：时停期间完全不能移动
++  const slowM=(G.chronosSlow>0)?(G.chronosSlowMul==null?1:G.chronosSlowMul):1;
++  if(G.stunT<=0&&G.freezeT<=0)p.worldX+=mv*ctrlSign*340*slowM*dt;
++  // ===== BOSS 竞技场：可短暂冲出画面边缘（约 130px），但会被沙暴拽回，不能一直跑 =====
++  const L=G.camX+34, R=G.camX+W-PLAYER_W-34;
++  const LEASH=130;
++  if(p.worldX<L){
++   const out=L-p.worldX;
++   if(out>LEASH){ p.worldX=L-LEASH; G.arenaOutT+=dt; }
++   else G.arenaOutT+=dt;
++   // 越界越久回拉越强
++   p.worldX+=Math.min(out,1)*(120+out*1.6)*dt;
++  }else if(p.worldX>R){
++   const out=p.worldX-R;
++   if(out>LEASH){ p.worldX=R+LEASH; G.arenaOutT+=dt; }
++   else G.arenaOutT+=dt;
++   p.worldX-=Math.min(out,1)*(120+out*1.6)*dt;
++  }else G.arenaOutT=Math.max(0,G.arenaOutT-dt*2);
++  // 离场超过 1.6 秒 → 强制拽回战场中央附近
++  if(G.arenaOutT>1.6){
++   G.arenaOutT=0;
++   p.worldX=clamp(p.worldX,L+40,R-40);
++   addParticles(p.worldX+PLAYER_W/2,p.worldY+p.h/2,18,'#c9bce8',70,220);
++   showMsg('⚡ 禁域之力把你推回战场！',1.4);
++  }
++ }
++
++ // 冲刺（时停期间全部操作禁用）
++ if(G.freezeT<=0&&(justPressed.KeyJ||justPressed.KeyL))doDash();
++ if(G.freezeT<=0&&justPressed.KeyE)fireSlash();
+  // 雷盾 R（商店购买后可用）
+  if(justPressed.KeyR){
+@@ -2204,6 +2259,7 @@ function updatePlayer(dt){
+ 
+  // 下压 / 滑铲
+- const downHeld=keys.ArrowDown||keys.KeyS;
+- const downPressed=downHeld&&!p.prevDown;
++ const jinv=(G.irisJumpInv||0)>0;
++ const downHeld=jinv?(keys.ArrowUp||keys.KeyW):(keys.ArrowDown||keys.KeyS);
++  let downPressed=downHeld&&!p.prevDown; if(G.ctrlLock&&G.ctrlLock.down>0)downPressed=false;
+  if(downPressed&&!p.onGround&&!p.diving&&!G.ropeMode){
+   p.vy=Math.max(p.vy,1400);
+@@ -2212,16 +2268,16 @@ function updatePlayer(dt){
+  }
+  // ===== 跳跃输入（先记录，供下方绳索翻转消费）=====
+- const jumpHeld=!!(keys.Space||keys.ArrowUp||keys.KeyW);
+- const jumpPressed=justPressed.Space||justPressed.ArrowUp||justPressed.KeyW;
+- if(jumpPressed)p.jumpBuf=JUMP_BUFFER;
++ const jumpHeld=jinv?!!(keys.KeyS||keys.ArrowDown):!!(keys.Space||keys.ArrowUp||keys.KeyW);
++ const jumpPressed=jinv?(justPressed.KeyS||justPressed.ArrowDown):(justPressed.Space||justPressed.ArrowUp||justPressed.KeyW);
++   if(jumpPressed&&G.freezeT<=0&&!(G.ctrlLock&&G.ctrlLock.jump>0)&&G.rootT<=0)p.jumpBuf=JUMP_BUFFER;
+ 
+  // ===== 绳索关：W/↑ 下→上翻 / 上→跳起；S/↓ 上→下翻；绳下空格跳由设置控制 =====
+  if(G.ropeMode){
+-  const upP=justPressed.KeyW||justPressed.ArrowUp;
+-  const downP=justPressed.KeyS||justPressed.ArrowDown;
++  const upP=jinv?(justPressed.KeyS||justPressed.ArrowDown):(justPressed.KeyW||justPressed.ArrowUp);
++  const downP=jinv?(justPressed.KeyW||justPressed.ArrowUp):(justPressed.KeyS||justPressed.ArrowDown);
+   const spaceP=justPressed.Space;
+   if(p.flipCd<=0){
+-   if(upP&&p.ropeSide===-1&&p.onGround){ ropeFlip(); p.jumpBuf=0; }
+-   else if(downP&&p.ropeSide===1){ ropeFlip(); p.jumpBuf=0; }
++      if(upP&&p.ropeSide===-1&&p.onGround&&!(G.ctrlLock&&G.ctrlLock.jump>0)){ ropeFlip(); p.jumpBuf=0; }
++   else if(downP&&p.ropeSide===1&&!(G.ctrlLock&&G.ctrlLock.down>0)){ ropeFlip(); p.jumpBuf=0; }
+   }
+   // 绳下空格跳（需设置开启）：向下沉，躲悬挂路障
+@@ -2243,6 +2299,6 @@ function updatePlayer(dt){
+    if(keys.ArrowRight||keys.KeyD)am+=1;
+    // 热浪推挤：起风时空中微调能力大幅下降 → 跳距忽长忽短、二段跳更难控
+-   const ctl=Math.abs(G.windPush)>200?90:190;
+-   if(am)p.worldX+=am*ctrlSign*ctl*dt;
++       const ctl=Math.abs(G.windPush)>200?90:190;
++    if(am&&!((am<0&&(G.ctrlLock&&G.ctrlLock.left>0))||(am>0&&(G.ctrlLock&&G.ctrlLock.right>0))||G.rootT>0))p.worldX+=am*ctrlSign*ctl*dt;
+   }
+  }
+@@ -2536,4 +2592,15 @@ function updatePlayer(dt){
+ }
+ 
++// ==================== 腐化叠伤（仅帕托斯）====================
++const CORRUPT_DUR=10;   // 每层腐化持续秒数
++const CORRUPT_NEED=5;   // 每累计 5 次受击叠 1 层
++function gainCorruptStack(){
++ G.corruptStackT=G.corruptStackT||[];
++ if(G.corruptStackT.length>=3){                 // 已满 3 层：刷新最早要消失的一层
++  let mi=0; for(let i=1;i<G.corruptStackT.length;i++) if(G.corruptStackT[i]<G.corruptStackT[mi]) mi=i;
++  G.corruptStackT[mi]=CORRUPT_DUR;
++ } else G.corruptStackT.push(CORRUPT_DUR);
++ G.corruptStacks=G.corruptStackT.length;
++}
+ // ==================== 受伤 ====================
+ function hurtPlayer(force){
+@@ -2541,6 +2608,18 @@ function hurtPlayer(force){
+  const p=player;
+  if(p.invuln>0&&!force)return;
+- p.hp--;
+- G.hpLost++;
++ // —— 腐化叠伤（仅帕托斯战斗生效；每层独立倒计时）——
++ const corruptOn=!!(G.boss&&G.boss.kind==='pathos');
++ if(corruptOn){
++  G.corruptHits=(G.corruptHits||0)+1;
++  if(G.sporeT>0)G.corruptHits+=1;
++  if(G.corruptHits>=CORRUPT_NEED){ G.corruptHits-=CORRUPT_NEED; gainCorruptStack(); }
++ }
++ let dmg=1+(corruptOn?(G.corruptStacks||0):0);
++ if(G.pathosSymbio>0){
++   dmg=1;
++   if(G.boss&&G.boss.kind==='pathos'){ G.boss.hp=Math.min(G.boss.maxHp,G.boss.hp+20); addParticles(G.boss.x+G.boss.w/2,G.boss.y+G.boss.h/2,14,'#ffd166',60,200); }
++ }
++ p.hp-=dmg;
++ G.hpLost+=dmg;
+  p.invuln=inBossFight()?BOSS_INVULN_TIME:INVULN_TIME;
+  G.shake=16;
+@@ -2548,5 +2627,4 @@ function hurtPlayer(force){
+  SFX.hurt();
+  if(p.hp<=0){
+-  // 浮岛向上（垂直关卡）：不直接死亡，回到最近的自动保存重生点继续
+   if(G.verticalMode){
+    p.hp=1; p.invuln=2.0;
+@@ -2560,6 +2638,6 @@ function hurtPlayer(force){
+   playLoseJingle();
+  }
+-}
+ // ==================== 敌人工厂 ====================
++}
+ function makeEnemy(type,x){
+  const e={type,x,hit:false,dead:false};
+@@ -4028,9 +4106,12 @@ function checkCollisions(){
+   }
+ 
+-  // ===== 换位巫蛊 =====
++  // ===== 换位巫蛊：跑图关碰撞不再扣血（只交换位置，是机制不是伤害）=====
+   if(o.type==='witch'){
+    if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){
+-    o.hit=true;hurtPlayer();
+-   }
++    if(!o.touching){
++     o.touching=true;
++     addParticles(o.x+o.w/2,o.y+o.h/2,10,'#b06cff',60,240);
++    }
++   }else o.touching=false;
+    continue;
+   }
+@@ -5357,4 +5438,7 @@ function drawThemeAmbient(sil){
+ 
+ function drawBackground(){
++ // ===== 隐藏 BOSS：专属背景（跑图阶段 + BOSS 战都走专属背景，和本章节背景完全不同）=====
++ const hk=(G.boss&&G.boss.kind)||(G.stageConfig&&G.stageConfig.bossKind);
++ if(hk&&HIDDEN_BG[hk]){ HIDDEN_BG[hk](); return; }
+  const ch=curChapter();
+  const isDark=(ch.sky[0].charAt(0)==='#'&&parseInt(ch.sky[0].slice(1,3),16)<48);
+@@ -5710,4 +5794,1878 @@ function drawGround(){
+  ctx.restore();
+ }
++// ==================== 隐藏 BOSS 系统 ====================
++// 每章主线 BOSS 之后追加的隐藏挑战：专属背景 + 专属贴图 + 专属技能组
++const HIDDEN_BOSS={
++ chronos:{key:'chronos',name:'时序暴徒 · 克罗诺斯',
++  phases:[400,250,150],
++  attacks:['cSlow','cRewind','cHaste','cLoop','cStop','cShard','cHourglass','cBomb','cHands','cEternal'],
++  colors:{body:'#2a2050',bodyLt:'#4a3a86',shadow:'#150f2e',gold:'#ffd166',eye:'#7fe0ff'},
++  w:120,h:156},
++ iris:{key:'iris',name:'镜之魔女 · 伊莉丝',
++  phases:[750,375],
++  attacks:['iMirror','iClone','iInvert','iWalk','iLaser','iShard','iSwap','iCopy','iKaleido','iBreak'],
++  colors:{body:'#3a2a66',bodyLt:'#6a4aa8',shadow:'#1a1030',gold:'#bffcff',eye:'#e0c8ff'},
++  w:92,h:118},
++ pathos:{key:'pathos',name:'腐化之心 · 帕托斯',
++  phases:[500,350,150],
++  attacks:['pInfection','pSymbio','pGround','pMutate','pSwarm','pSplice','pSpore','pParasite','pArc','pRegrow'],
++  colors:{body:'#3a2a1a',bodyLt:'#6a4a2a',shadow:'#1a1008',gold:'#9fd85a',eye:'#c8ff6b'},
++  w:126,h:158}
++};
++function hiddenBossDef(k){ return HIDDEN_BOSS[k]||null; }
++const HIDDEN_BG={chronos:drawChronosBg,iris:drawIrisBg,pathos:drawPathosBg};
++
++// ==================== 克罗诺斯专属背景：破碎钟楼 + 齿轮 + 星轨 ====================
++function drawChronosBg(){
++ const t=G.t, off=G.camX*0.04;
++ // 天空：深靛 → 紫 → 青（与第一章丛林绿完全不同）
++ const g=ctx.createLinearGradient(0,0,0,H);
++ g.addColorStop(0,'#05061a');
++ g.addColorStop(0.42,'#1d1748');
++ g.addColorStop(0.74,'#3a2668');
++ g.addColorStop(1,'#0e3140');
++ ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
++ // 星轨：两组反向缓慢旋转的星点
++ ctx.save();
++ ctx.translate(W*0.5,H*0.36);
++ for(let i=0;i<46;i++){
++  const a=t*(i%2?0.06:-0.04)+i*0.137;
++  const r=90+((i*37)%330);
++  const sx=Math.cos(a)*r, sy=Math.sin(a)*r*0.42;
++  ctx.globalAlpha=0.20+0.34*Math.abs(Math.sin(t*0.9+i));
++  ctx.fillStyle=i%5===0?'#ffd166':'#bffcff';
++  ctx.fillRect(Math.round(sx),Math.round(sy),2,2);
++ }
++ ctx.globalAlpha=1;
++ ctx.restore();
++ // 巨大破碎钟盘（背景主体）
++ ctx.save();
++ ctx.translate(W*0.72-off*0.3,H*0.44);
++ ctx.rotate(Math.sin(t*0.12)*0.05);
++ ctx.globalAlpha=0.30;
++ ctx.strokeStyle='#c9bce8'; ctx.lineWidth=7;
++ ctx.beginPath(); ctx.arc(0,0,196,0,Math.PI*2); ctx.stroke();
++ ctx.globalAlpha=0.16; ctx.strokeStyle='#7fe0ff'; ctx.lineWidth=3;
++ ctx.beginPath(); ctx.arc(0,0,168,0,Math.PI*2); ctx.stroke();
++ // 刻度
++ ctx.globalAlpha=0.34; ctx.strokeStyle='#ffd166'; ctx.lineWidth=5;
++ for(let i=0;i<12;i++){
++  const a=i/12*Math.PI*2-Math.PI/2;
++  ctx.beginPath();
++  ctx.moveTo(Math.cos(a)*150,Math.sin(a)*150);
++  ctx.lineTo(Math.cos(a)*(i%3===0?178:170),Math.sin(a)*(i%3===0?178:170));
++  ctx.stroke();
++ }
++ // 裂纹（破碎感）
++ ctx.globalAlpha=0.28; ctx.strokeStyle='#05061a'; ctx.lineWidth=4;
++ for(let i=0;i<5;i++){
++  const a=i*1.257+t*0.02;
++  ctx.beginPath(); ctx.moveTo(0,0);
++  ctx.lineTo(Math.cos(a)*70,Math.sin(a)*70);
++  ctx.lineTo(Math.cos(a+0.5)*130,Math.sin(a+0.5)*130);
++  ctx.lineTo(Math.cos(a+0.2)*196,Math.sin(a+0.2)*196);
++  ctx.stroke();
++ }
++ // 指针（缓慢走）
++ ctx.globalAlpha=0.42; ctx.strokeStyle='#ffd166'; ctx.lineWidth=8; ctx.lineCap='round';
++ const ha=t*0.22-Math.PI/2;
++ ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(ha)*120,Math.sin(ha)*120); ctx.stroke();
++ ctx.strokeStyle='#7fe0ff'; ctx.lineWidth=5;
++ const ma=t*0.9-Math.PI/2;
++ ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(ma)*162,Math.sin(ma)*162); ctx.stroke();
++ ctx.restore();
++ // 悬浮齿轮群
++ const gear=(gx,gy,r,spd,col,al)=>{
++  ctx.save(); ctx.translate(gx,gy); ctx.rotate(t*spd);
++  ctx.globalAlpha=al; ctx.strokeStyle=col; ctx.lineWidth=Math.max(2,r*0.13);
++  ctx.beginPath();
++  const teeth=10;
++  for(let k=0;k<teeth;k++){
++   const a0=k/teeth*Math.PI*2, a1=(k+0.5)/teeth*Math.PI*2;
++   ctx.lineTo(Math.cos(a0)*r,Math.sin(a0)*r);
++   ctx.lineTo(Math.cos(a1)*r*1.16,Math.sin(a1)*r*1.16);
++  }
++  ctx.closePath(); ctx.stroke();
++  ctx.globalAlpha=al*0.6; ctx.beginPath(); ctx.arc(0,0,r*0.42,0,Math.PI*2); ctx.stroke();
++  ctx.restore();
++ };
++ gear(150-off*0.5,120,44,0.55,'#ffd166',0.42);
++ gear(300-off*0.5,62,28,-0.85,'#7fe0ff',0.34);
++ gear(64-off*0.5,300,34,0.7,'#c9bce8',0.28);
++ gear(880-off*0.5,150,52,-0.42,'#ffd166',0.30);
++ gear(760-off*0.5,420,36,0.62,'#7fe0ff',0.24);
++ // 钟楼残柱剪影
++ ctx.globalAlpha=0.85;
++ ctx.fillStyle='#0b0a20';
++ for(let i=0;i<4;i++){
++  const px=((i*260-off*0.6)%1180)-110;
++  ctx.fillRect(Math.round(px),Math.round(H*0.55+i*8),54,H);
++  ctx.fillStyle='#151334';
++  ctx.fillRect(Math.round(px+8),Math.round(H*0.55+i*8),8,H);
++  ctx.fillStyle='#0b0a20';
++ }
++ ctx.globalAlpha=1;
++ // 底部裂隙石台（竞技场地面色调）
++ const gg=ctx.createLinearGradient(0,GROUND_Y-30,0,H);
++ gg.addColorStop(0,'rgba(20,16,54,0.0)');
++ gg.addColorStop(1,'rgba(8,6,22,0.92)');
++ ctx.fillStyle=gg; ctx.fillRect(0,GROUND_Y-30,W,H-GROUND_Y+30);
++ // 地面裂纹发光
++ ctx.globalAlpha=0.30+0.16*Math.sin(t*1.6);
++ ctx.strokeStyle='#7fe0ff'; ctx.lineWidth=2;
++ for(let i=0;i<7;i++){
++  const cxp=((i*151-off*0.9)%1120)-80;
++  ctx.beginPath();
++  ctx.moveTo(cxp,GROUND_Y+14);
++  ctx.lineTo(cxp+22,GROUND_Y+40);
++  ctx.lineTo(cxp+10,GROUND_Y+66);
++  ctx.stroke();
++ }
++ ctx.globalAlpha=1;
++}
++
++// ==================== 克罗诺斯贴图：钟表头 + 齿轮肩 + 分针刃臂 ====================
++// ==================== 克罗诺斯贴图（重制）：破碎表盘头 + 齿轮肩 + 沙漏法器 + 分针刃 ====================
++// 设计网格 100 x 130，绘制时按 boss 本体尺寸缩放
++function bossArtChronos(b,bx,by,c,A){
++ const t=G.t,w=b.w,h=b.h;
++ const atk=Math.max(0,Math.min(1,(b.attackGlow||0)/0.5));
++ const ph=b.phase||1;
++ const hover=Math.sin(t*1.5)*1.8;
++ ctx.save();
++ ctx.translate(bx,by);
++ ctx.scale(w/100,h/130);
++ ctx.translate(0,hover);
++ ctx.globalAlpha=A;
++
++ // ===== 头后辉光 =====
++ {
++  const gg=ctx.createRadialGradient(50,28,3,50,28,42);
++  gg.addColorStop(0,'rgba(127,224,255,'+(0.28+0.12*Math.sin(t*3))+')');
++  gg.addColorStop(1,'rgba(127,224,255,0)');
++  ctx.fillStyle=gg; ctx.beginPath(); ctx.arc(50,28,42,0,Math.PI*2); ctx.fill();
++ }
++
++ // ===== 背后三层破碎钟环（缓慢反向旋转）=====
++ const brokenRing=(cx,cy,r,sp,col,al,tw,teeth)=>{
++  ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*sp);
++  ctx.globalAlpha=A*al; ctx.strokeStyle=col; ctx.lineWidth=tw;
++  for(let k=0;k<4;k++){
++   const a0=k*Math.PI/2+0.13,a1=(k+1)*Math.PI/2-0.13;
++   ctx.beginPath(); ctx.arc(0,0,r,a0,a1); ctx.stroke();
++  }
++  if(teeth){
++   ctx.globalAlpha=A*al*0.75; ctx.lineWidth=tw*0.6;
++   for(let k=0;k<12;k++){
++    const a=k/12*Math.PI*2;
++    ctx.beginPath();
++    ctx.moveTo(Math.cos(a)*r*0.88,Math.sin(a)*r*0.88);
++    ctx.lineTo(Math.cos(a)*r*0.99,Math.sin(a)*r*0.99);
++    ctx.stroke();
++   }
++  }
++  ctx.restore();
++ };
++ brokenRing(50,30,37, 0.20,'#7fe0ff',0.20,1.5,false);
++ brokenRing(50,30,31, 0.34,'#c9bce8',0.32,2.2,true);
++ brokenRing(50,30,25,-0.46,'#ffd166',0.30,1.8,true);
++
++ // ===== 披风（波动下摆 + 星点内衬）=====
++ ctx.globalAlpha=A;
++ ctx.fillStyle=c.shadow;
++ ctx.beginPath();
++ ctx.moveTo(50,36);
++ ctx.bezierCurveTo(14,46,6,88,13,120);
++ for(let i=0;i<=10;i++){
++  const x=13+(74*i/10);
++  const y=120+Math.sin(t*2.2+i*0.62)*3.4+Math.sin(i*1.7)*1.8;
++  ctx.lineTo(x,y);
++ }
++ ctx.bezierCurveTo(94,88,86,46,50,36);
++ ctx.closePath(); ctx.fill();
++ ctx.globalAlpha=A*0.5; ctx.fillStyle=c.body;
++ ctx.beginPath();
++ ctx.moveTo(50,42);
++ ctx.bezierCurveTo(26,50,21,84,27,112);
++ ctx.lineTo(73,112);
++ ctx.bezierCurveTo(79,84,74,50,50,42);
++ ctx.closePath(); ctx.fill();
++ for(let i=0;i<10;i++){
++  const sx=24+((i*19)%54), sy=58+((i*31)%44);
++  ctx.globalAlpha=A*(0.22+0.34*Math.abs(Math.sin(t*1.5+i)));
++  ctx.fillStyle=i%4===0?c.gold:'#bffcff';
++  ctx.fillRect(Math.round(sx),Math.round(sy),1.8,1.8);
++ }
++
++ // ===== 躯干长袍 =====
++ ctx.globalAlpha=A;
++ ctx.fillStyle=c.shadow;
++ ctx.beginPath();
++ ctx.moveTo(28,43); ctx.lineTo(72,43); ctx.lineTo(69,90);
++ ctx.lineTo(79,118); ctx.lineTo(21,118); ctx.lineTo(31,90);
++ ctx.closePath(); ctx.fill();
++ ctx.fillStyle=c.body;
++ ctx.beginPath();
++ ctx.moveTo(32,45); ctx.lineTo(68,45); ctx.lineTo(65,88);
++ ctx.lineTo(74,115); ctx.lineTo(26,115); ctx.lineTo(35,88);
++ ctx.closePath(); ctx.fill();
++ ctx.fillStyle=c.bodyLt;
++ ctx.beginPath();
++ ctx.moveTo(50,47); ctx.lineTo(61,51); ctx.lineTo(58,86); ctx.lineTo(50,91);
++ ctx.lineTo(42,86); ctx.lineTo(39,51);
++ ctx.closePath(); ctx.fill();
++ // 袍边金线
++ ctx.strokeStyle=c.gold; ctx.lineWidth=1.6;
++ ctx.beginPath(); ctx.moveTo(39,50); ctx.lineTo(42,86); ctx.stroke();
++ ctx.beginPath(); ctx.moveTo(61,50); ctx.lineTo(58,86); ctx.stroke();
++
++ // ===== 胸口机芯窗（咬合齿轮 + 跳动核心）=====
++ {
++  const beat=0.5+0.5*Math.sin(t*5.4);
++  ctx.globalAlpha=A;
++  ctx.fillStyle='#0d0a20';
++  ctx.beginPath(); ctx.arc(50,64,13.5,0,Math.PI*2); ctx.fill();
++  const microGear=(gx,gy,r,dir,col)=>{
++   ctx.save(); ctx.translate(gx,gy); ctx.rotate(t*dir);
++   ctx.globalAlpha=A*0.95; ctx.fillStyle=col;
++   ctx.beginPath();
++   const tn=8;
++   for(let k=0;k<tn;k++){
++    const a0=k/tn*Math.PI*2,a1=(k+0.5)/tn*Math.PI*2;
++    ctx.lineTo(Math.cos(a0)*r,Math.sin(a0)*r);
++    ctx.lineTo(Math.cos(a1)*r*1.3,Math.sin(a1)*r*1.3);
++   }
++   ctx.closePath(); ctx.fill();
++   ctx.restore();
++  };
++  ctx.save();
++  ctx.beginPath(); ctx.arc(50,64,12,0,Math.PI*2); ctx.clip();
++  microGear(44,61,6.4, 1.6,'#8f7bd8');
++  microGear(57,68,5.2,-2.2,c.gold);
++  ctx.restore();
++  ctx.globalAlpha=A*(0.5+beat*0.5);
++  const cg=ctx.createRadialGradient(50,64,1,50,64,12);
++  cg.addColorStop(0,'#eafcff'); cg.addColorStop(0.45,'#7fe0ff');
++  cg.addColorStop(1,'rgba(127,224,255,0)');
++  ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(50,64,12,0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=A;
++  ctx.strokeStyle=c.gold; ctx.lineWidth=2.4;
++  ctx.beginPath(); ctx.arc(50,64,13.5,0,Math.PI*2); ctx.stroke();
++  ctx.strokeStyle='#fff6d0'; ctx.lineWidth=0.9;
++  ctx.beginPath(); ctx.arc(50,64,11,0,Math.PI*2); ctx.stroke();
++ }
++
++ // ===== 沙漏腰带 =====
++ ctx.globalAlpha=A;
++ ctx.fillStyle=c.gold; ctx.fillRect(33,88,34,7);
++ ctx.fillStyle='#a97b2e';
++ for(let i=0;i<5;i++)ctx.fillRect(35+i*7,88,1.6,7);
++ ctx.fillStyle='#0d0a20';
++ ctx.beginPath(); ctx.moveTo(45,84); ctx.lineTo(55,84); ctx.lineTo(50,90); ctx.closePath(); ctx.fill();
++ ctx.beginPath(); ctx.moveTo(50,90); ctx.lineTo(55,96); ctx.lineTo(45,96); ctx.closePath(); ctx.fill();
++ ctx.fillStyle='#ffe9a8';
++ ctx.fillRect(49,84,2,12);
++ ctx.fillStyle='#ffd166'; ctx.fillRect(45,82,10,2); ctx.fillRect(45,96,10,2);
++
++ // ===== 齿轮肩甲 =====
++ const shGear=(gx,gy,r,dir)=>{
++  ctx.save(); ctx.translate(gx,gy); ctx.rotate(t*dir);
++  ctx.globalAlpha=A; ctx.fillStyle=c.bodyLt;
++  ctx.beginPath();
++  const tn=10;
++  for(let k=0;k<tn;k++){
++   const a0=k/tn*Math.PI*2,a1=(k+0.5)/tn*Math.PI*2;
++   ctx.lineTo(Math.cos(a0)*r,Math.sin(a0)*r);
++   ctx.lineTo(Math.cos(a1)*r*1.22,Math.sin(a1)*r*1.22);
++  }
++  ctx.closePath(); ctx.fill();
++  ctx.fillStyle=c.shadow; ctx.beginPath(); ctx.arc(0,0,r*0.56,0,Math.PI*2); ctx.fill();
++  ctx.fillStyle=c.gold;  ctx.beginPath(); ctx.arc(0,0,r*0.34,0,Math.PI*2); ctx.fill();
++  ctx.strokeStyle='#fff6d0'; ctx.lineWidth=1.1;
++  ctx.beginPath(); ctx.arc(0,0,r*0.34,0,Math.PI*2); ctx.stroke();
++  ctx.fillStyle=c.shadow; ctx.beginPath(); ctx.arc(0,0,r*0.14,0,Math.PI*2); ctx.fill();
++  ctx.restore();
++ };
++ shGear(28,50,16, 1.05);
++ shGear(72,50,16,-1.05);
++
++ // ===== 左臂 + 沙漏法器（流沙）=====
++ ctx.globalAlpha=A;
++ ctx.strokeStyle=c.body; ctx.lineWidth=9; ctx.lineCap='round';
++ ctx.beginPath(); ctx.moveTo(28,53); ctx.lineTo(21,73); ctx.stroke();
++ ctx.fillStyle=c.bodyLt; ctx.beginPath(); ctx.arc(21,75,5,0,Math.PI*2); ctx.fill();
++ ctx.save(); ctx.translate(21,80); ctx.rotate(Math.sin(t*1.1)*0.12);
++ ctx.fillStyle=c.gold; ctx.fillRect(-7.5,-12,15,2.6); ctx.fillRect(-7.5,9.4,15,2.6);
++ ctx.fillStyle='rgba(190,235,255,0.32)';
++ ctx.beginPath(); ctx.moveTo(-5.4,-9.4); ctx.lineTo(5.4,-9.4); ctx.lineTo(0,0); ctx.closePath(); ctx.fill();
++ ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(5.4,9.4); ctx.lineTo(-5.4,9.4); ctx.closePath(); ctx.fill();
++ ctx.strokeStyle='#dff3ff'; ctx.lineWidth=0.9;
++ ctx.beginPath(); ctx.moveTo(-5.4,-9.4); ctx.lineTo(0,0); ctx.lineTo(5.4,9.4); ctx.stroke();
++ const cycle=(t*0.55)%1;
++ ctx.fillStyle='#ffd166';
++ ctx.fillRect(-4.4,-9+cycle*3.4,8.8,3.6);           // 上半沙位下降
++ ctx.fillRect(-3.6,6.2-cycle*2.6,7.2,3.2);          // 下半沙位上升
++ ctx.globalAlpha=A*0.95; ctx.fillStyle='#ffe9a8';
++ ctx.fillRect(-0.8,0,1.6,7.5);
++ ctx.restore();
++
++ // ===== 右臂 + 巨型分针刃 =====
++ ctx.save();
++ ctx.translate(72,53);
++ ctx.rotate(-0.5+Math.sin(t*1.2)*0.09-atk*0.5+(b.hitFlash>0?0.28:0));
++ ctx.globalAlpha=A;
++ ctx.strokeStyle=c.body; ctx.lineWidth=9; ctx.lineCap='round';
++ ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(11,11); ctx.stroke();
++ ctx.save(); ctx.translate(11,11); ctx.rotate(-0.34);
++ ctx.fillStyle='#5b4aa0';
++ ctx.beginPath(); ctx.moveTo(0,-5.4); ctx.lineTo(33,-3.2); ctx.lineTo(45,0);
++ ctx.lineTo(33,3.2); ctx.lineTo(0,5.4); ctx.closePath(); ctx.fill();
++ ctx.fillStyle=c.gold;
++ ctx.beginPath(); ctx.moveTo(0,-5.4); ctx.lineTo(33,-3.2); ctx.lineTo(37,-1.5); ctx.lineTo(0,-1.6); ctx.closePath(); ctx.fill();
++ ctx.fillStyle='#fff6d0'; ctx.fillRect(2,-1.3,31,1);
++ ctx.globalAlpha=A*(0.30+0.30*Math.abs(Math.sin(t*7))+atk*0.45);
++ ctx.strokeStyle='#7fe0ff'; ctx.lineWidth=2.2;
++ ctx.beginPath(); ctx.moveTo(1,-6.4); ctx.lineTo(42,-2.2); ctx.stroke();
++ ctx.restore();
++ ctx.restore();
++
++ // ===== 头：破碎表盘 =====
++ const hx=50,hy=28,hr=18;
++ ctx.globalAlpha=A;
++ ctx.fillStyle=c.shadow;  ctx.beginPath(); ctx.arc(hx,hy,hr,0,Math.PI*2); ctx.fill();
++ ctx.fillStyle='#7a6234'; ctx.beginPath(); ctx.arc(hx,hy,hr-1.8,0,Math.PI*2); ctx.fill();
++ ctx.fillStyle=c.gold;    ctx.beginPath(); ctx.arc(hx,hy,hr-3.6,0,Math.PI*2); ctx.fill();
++ ctx.fillStyle='#efe9ff'; ctx.beginPath(); ctx.arc(hx,hy,hr-6,0,Math.PI*2); ctx.fill();
++ ctx.strokeStyle='#2a2050'; ctx.lineWidth=1.4;
++ for(let i=0;i<12;i++){
++  const a=i/12*Math.PI*2, r0=hr-8.6, r1=hr-(i%3===0?6.0:7.2);
++  ctx.beginPath();
++  ctx.moveTo(hx+Math.cos(a)*r0,hy+Math.sin(a)*r0);
++  ctx.lineTo(hx+Math.cos(a)*r1,hy+Math.sin(a)*r1);
++  ctx.stroke();
++ }
++ const hand=(ang,len,wid,col)=>{
++  ctx.strokeStyle=col; ctx.lineWidth=wid; ctx.lineCap='round';
++  ctx.beginPath(); ctx.moveTo(hx,hy);
++  ctx.lineTo(hx+Math.cos(ang)*len,hy+Math.sin(ang)*len); ctx.stroke();
++ };
++ hand(t*0.55-Math.PI/2, 8,2.8,'#2a2050');
++ hand(t*1.65-Math.PI/2,11,1.9,'#2a2050');
++ hand(t*5.2 -Math.PI/2,12,1.0,'#ff6b9d');
++ ctx.fillStyle=c.shadow; ctx.beginPath(); ctx.arc(hx,hy,2.1,0,Math.PI*2); ctx.fill();
++ ctx.strokeStyle='#2a2050'; ctx.lineWidth=1.7;
++ ctx.beginPath(); ctx.moveTo(37,19); ctx.lineTo(46,28); ctx.lineTo(40,37); ctx.stroke();
++ ctx.beginPath(); ctx.moveTo(59,37); ctx.lineTo(54,30); ctx.stroke();
++ // 发光双眼
++ const eg=0.62+0.38*Math.abs(Math.sin(t*4.2));
++ ctx.globalAlpha=A*eg; ctx.fillStyle=c.eye;
++ ctx.fillRect(hx-8.5,hy-5.2,5.6,4.2);
++ ctx.fillRect(hx+2.9,hy-5.2,5.6,4.2);
++ ctx.globalAlpha=A; ctx.fillStyle='#0b0a20';
++ ctx.fillRect(hx-7.1,hy-4.2,2.1,2.4);
++ ctx.fillRect(hx+4.3,hy-4.2,2.1,2.4);
++ // 头冠：断裂的时针
++ ctx.strokeStyle=c.gold; ctx.lineWidth=2.6; ctx.lineCap='round';
++ const crown=(a,len)=>{
++  ctx.beginPath();
++  ctx.moveTo(hx+Math.cos(a)*(hr-1),hy+Math.sin(a)*(hr-1));
++  ctx.lineTo(hx+Math.cos(a)*(hr+len),hy+Math.sin(a)*(hr+len));
++  ctx.stroke();
++ };
++ crown(-Math.PI/2,9); crown(-Math.PI/2-0.55,6); crown(-Math.PI/2+0.55,7.5);
++ // 冠上悬浮小齿轮
++ ctx.save(); ctx.translate(50,4); ctx.rotate(-t*1.4);
++ ctx.globalAlpha=A*0.85; ctx.fillStyle=c.gold;
++ ctx.beginPath();
++ for(let k=0;k<6;k++){
++  const a0=k/6*Math.PI*2,a1=(k+0.5)/6*Math.PI*2;
++  ctx.lineTo(Math.cos(a0)*4,Math.sin(a0)*4);
++  ctx.lineTo(Math.cos(a1)*5.4,Math.sin(a1)*5.4);
++ }
++ ctx.closePath(); ctx.fill();
++ ctx.restore();
++
++ // ===== 环绕的时之碎片 =====
++ for(let i=0;i<6;i++){
++  const a=t*((i%2)?-0.55:0.55)+i*1.05;
++  const fx=50+Math.cos(a)*52, fy=72+Math.sin(a)*24;
++  ctx.save(); ctx.translate(fx,fy); ctx.rotate(a*2);
++  ctx.globalAlpha=A*(0.34+0.2*Math.abs(Math.sin(t*2+i)));
++  ctx.fillStyle=(i%2)?c.gold:'#bffcff';
++  ctx.fillRect(-3,-1.2,6,2.4);
++  ctx.fillRect(-1.2,-3,2.4,6);
++  ctx.restore();
++ }
++ // ===== 飘落的时之尘 =====
++ for(let i=0;i<9;i++){
++  const dx=14+((i*23)%72), dy=112-((t*24+i*29)%112);
++  ctx.globalAlpha=A*(0.16+0.30*Math.abs(Math.sin(i+t*1.4)));
++  ctx.fillStyle=i%3===0?c.gold:'#bffcff';
++  ctx.fillRect(Math.round(dx),Math.round(dy),1.8,1.8);
++ }
++ // ===== 三阶段：猩红时之领域 =====
++ if(ph>=3){
++  ctx.globalAlpha=A*(0.16+0.10*Math.sin(t*4.5));
++  const rg=ctx.createRadialGradient(50,72,12,50,72,76);
++  rg.addColorStop(0,'rgba(255,107,157,0)');
++  rg.addColorStop(1,'rgba(255,107,157,0.85)');
++  ctx.fillStyle=rg; ctx.beginPath(); ctx.arc(50,72,76,0,Math.PI*2); ctx.fill();
++ }
++ ctx.restore();
++}
++
++// ==================== 隐藏 BOSS 技能分发 ====================
++
++// ==================== 帕托斯（隐藏 BOSS · 腐化之心）====================
++function drawPathosBg(){
++ const t=G.t, off=G.camX*0.04;
++ const g=ctx.createLinearGradient(0,0,0,H);
++ g.addColorStop(0,'#0a0410');g.addColorStop(0.45,'#1c0820');g.addColorStop(1,'#050208');
++ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
++ ctx.save();ctx.globalAlpha=0.5;ctx.strokeStyle='rgba(90,160,60,0.4)';ctx.lineWidth=6;ctx.lineCap='round';
++ for(let i=0;i<8;i++){const x=(((i*180 - off*1.5)%(W+200))+(W+200))%(W+200)-100;const sway=Math.sin(t*0.6+i)*20;
++  ctx.beginPath();ctx.moveTo(x,GROUND_Y);ctx.quadraticCurveTo(x+sway,GROUND_Y-140,x+sway*0.4,GROUND_Y-260);ctx.stroke();}
++ ctx.restore();
++ ctx.fillStyle='rgba(160,255,120,0.5)';
++ for(let i=0;i<46;i++){const x=(((i*97.3 - off*3)%W)+W)%W;const y=(H*0.15+((Math.sin(t*0.5+i)*0.5+0.5)*H*0.7))%H;const r=1.5+(i%3);
++  ctx.globalAlpha=0.25+0.35*Math.abs(Math.sin(t*2+i));ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
++ ctx.globalAlpha=1;
++ const gg=ctx.createLinearGradient(0,GROUND_Y-50,0,GROUND_Y+40);
++ gg.addColorStop(0,'#241a0e');gg.addColorStop(0.5,'#3a2a14');gg.addColorStop(1,'#0a0408');
++ ctx.fillStyle=gg;ctx.fillRect(0,GROUND_Y-50,W,90);
++ ctx.fillStyle='rgba(120,220,90,0.35)';
++ for(let i=0;i<W+60;i+=70){const x=i-(G.camX*0.6%70);const br=4+3*Math.abs(Math.sin(t*1.5+i));ctx.beginPath();ctx.arc(x,GROUND_Y-8+(Math.sin(t+i)*3),br,0,Math.PI*2);ctx.fill();}
++ const fog=ctx.createRadialGradient(W*0.5,H*0.55,30,W*0.5,H*0.55,Math.max(W,H)*0.7);
++ fog.addColorStop(0,'rgba(150,40,60,0.10)');fog.addColorStop(1,'rgba(150,40,60,0)');
++ ctx.fillStyle=fog;ctx.fillRect(0,0,W,H);
++}
++function pathosSkill(b,mode,bx,by,mul){
++ const P=player;
++ const ph=b.phase||1;
++ const spreadMul=(ph>=2)?1.5:1;
++ if(mode==='pInfection'){
++  const n=Math.round(3*mul);
++  for(let i=0;i<n;i++){
++   const x=P.worldX+PLAYER_W/2+(Math.random()-0.5)*220;
++   const y=(G.ropeMode?G.ropeY-30:GROUND_Y-30);
++   G.pathosPlants.push({x,y,t:2.0,r:26,boom:false});
++  }
++  SFX.spike(); showMsg('☣ 感染！腐化植物 2 秒后爆炸 · 相邻连锁',2.2);
++ }
++ else if(mode==='pSymbio'){
++  G.pathosSymbio=8.0;
++  showMsg('🧬 共生！8 秒内你若被击中 · 只掉 1 血但 BOSS 回 20',2.6);
++ }
++ else if(mode==='pGround'){
++  const dur=4.0*2;
++  const spd=180*spreadMul;
++  G.corruptGround.push({x0:b.x+b.w/2,half:10,maxHalf:W*0.9,dur,t:dur,spd,lastPillar:0});
++  SFX.laser(); showMsg('🌍 腐化地面！蔓延并喷射腐蚀柱（2 血）',2.4);
++ }
++ else if(mode==='pMutate'){
++  const ops=['left','left','left','right','right','right','down','down','down','jump']; // 禁跳权重 1/10
++  const op=ops[Math.floor(Math.random()*ops.length)];
++  G.ctrlLock[op]=4.0;
++  mutateCast(b,bx,by,mul);
++  showMsg('🧟 变异！禁用「'+(op==='jump'?'跳跃':op==='left'?'左走':op==='right'?'右走':'下翻')+'」4s + 复制技能',2.2);
++ }
++ else if(mode==='pSwarm'){
++  const spawn=(n,vmin,vmax,life)=>{
++   for(let i=0;i<n;i++){
++    const ty=P.worldY+P.h/2+(Math.random()-0.5)*40;
++    G.bugSwarm.push({x:G.camX+W+20+Math.random()*140,ty:ty,y:ty-(60+Math.random()*80),
++     vx:-(vmin+Math.random()*(vmax-vmin)),vy:0,r:10,life:life,t:0,dead:false});
++   }
++  };
++  spawn(12,150,240,9.0);
++  if(ph>=2) after(1.5,function(){ if(!G.boss)return; spawn(8,170,260,9.0); });
++  SFX.spike(); showMsg('🐛 虫群！12 只自爆虫（每只 -2 血）',2.2);
++ }
++ else if(mode==='pSplice'){
++  G.invertCtrlT=10.0;
++  G.cdDoubleT=Math.max(G.cdDoubleT,8.0);
++  if(P.slashCd>0)P.slashCd=Math.min(SLASH_CD,P.slashCd*(1.6+Math.random()*1.0));
++  if(P.ultCd>0)P.ultCd=Math.min(45,P.ultCd*(1.6+Math.random()*1.0));
++  if(P.shieldCd>0)P.shieldCd=Math.min(30,P.shieldCd*(1.6+Math.random()*1.0));
++  showMsg('🧬 基因剪接！操作反转 10s · 技能 CD 变大',2.6);
++ }
++ else if(mode==='pSpore'){
++  for(let w=0;w<3;w++){
++   after(w*0.5,function(){
++    if(!G.boss)return;
++    G.sporeT=Math.max(G.sporeT,1.2);
++    const n=Math.round(8*mul);
++    for(let i=0;i<n;i++){
++     const a=Math.random()*Math.PI*2;
++     G.bullets.push({type:'ball',x:bx+Math.cos(a)*40,y:by+Math.sin(a)*50,
++      vx:Math.cos(a)*140,vy:Math.sin(a)*140,r:10,life:5.5,color:'#bfff5a',frag:true,softHome:1.0});
++    }
++   });
++  }
++  SFX.spike(); showMsg('🍄 孢子云！3 波 · 期间受伤腐化翻倍',2.4);
++ }
++ else if(mode==='pParasite'){
++  G.rootT=2.0; G.bugDmgAcc=0;
++  showMsg('🌿 寄生藤！定身 2 秒 · 每秒 -1 血',2.4);
++ }
++ else if(mode==='pArc'){
++  for(let w=0;w<3;w++){
++   after(w*1.4,function(){
++    if(!G.boss)return;
++    const N=12;
++    for(let i=0;i<N;i++){
++     const a=i/N*Math.PI*2;
++     G.bullets.push({type:'green_arc',x:bx,y:by,vx:Math.cos(a)*300,vy:Math.sin(a)*300,r:46,life:5,color:'#9fd85a',rot:0});
++    }
++    addParticles(bx,by,20,'#9fd85a',120,300);
++   });
++  }
++  SFX.bossHit(); showMsg('💥 腐化爆发！三波全屏弧脉冲（间隔更长）',2.4);
++ }
++ else if(mode==='pRegrow'){
++  const before=b.hp;
++  const healAmt=(b.phase>=3)?20:60;
++  b.hp=Math.min(b.maxHp,b.hp+healAmt);
++  const healed=Math.round(b.hp-before);
++  for(let i=0;i<12;i++){
++   const a=i/12*Math.PI*2;
++   G.bullets.push({type:'ball',x:bx,y:by,vx:Math.cos(a)*360,vy:Math.sin(a)*360,r:8,life:3.0,color:'#7fff5a'});
++  }
++  addParticles(b.x+b.w/2,b.y+b.h/2,24,'#7fff5a',120,320);
++  showMsg('🌱 再生 · 回复 '+healed+' 血',2.0);
++ }
++}
++function pathosNextPhase(b,ph){
++ const next=(b.phase===1)?2:3;
++ b.phase=next;
++ b.maxHp=ph[next-1];
++ b.hp=ph[next-1];
++ b.attackTimer=1.4;
++ b.safeGap=1.0;
++ b.transT=1.2;
++ if(next===3){ b.invulnT=3.0; b.finalForm=true; }
++ G.shake=30;
++ for(let i=0;i<5;i++){
++  after(i*0.11,()=>{ if(!G.boss)return; addParticles(G.boss.x+G.boss.w/2,G.boss.y+G.boss.h/2,26,'#9fd85a',140,380); });
++ }
++ if(next===2)showMsg('🌿 第二阶段 · '+ph[1]+' 血 · 腐化地面蔓延 ×1.5 · 虫群更频',2.4);
++ else showMsg('🖤 最终形态！无敌 3 秒 · 全技能 CD 减半 · 攻击更猛',2.8);
++}
++function hiddenBossSkill(b,mode,bx,by,mul){
++ if(b.kind==='chronos')chronosSkill(b,mode,bx,by,mul);
++ else if(b.kind==='iris')irisSkill(b,mode,bx,by,mul);
++ else if(b.kind==='pathos')pathosSkill(b,mode,bx,by,mul);
++}
++// 时之碎片：4 个投影从这张表里随机抽招（武士将军 / 熔火魔君 / 森罗喉 / 镇狱幽魇 的大招）
++const SHARD_KINDS=['missile','sword','laser','treeDrop','ringSword','lava','fireRain','meteor','spore','rootSpike'];
++const SHARD_NAME={missile:'追踪导弹',sword:'剑气',laser:'激光柱',treeDrop:'天降大树',ringSword:'环形剑阵',
++                  lava:'岩浆喷泉',fireRain:'火雨',meteor:'陨石',spore:'毒孢云',rootSpike:'根须地刺'};
++const SHARD_COLOR={missile:'#ff6b9d',sword:'#bffcff',laser:'#ff6b9d',treeDrop:'#7fff8b',ringSword:'#7dffb0',
++                   lava:'#ff8b3d',fireRain:'#ffb703',meteor:'#ff8b3d',spore:'#bfff00',rootSpike:'#7fff8b'};
++function chronosSkill(b,mode,bx,by,mul){
++ const P=player;
++ // ① 时间减速：移速 ×0.25 + 跳跃力 ×0.5，持续 4 秒
++ if(mode==='cSlow'){
++  G.chronosSlow=4.0; G.chronosSlowMul=0.25; G.jumpZoneMul=0.5;
++  G.chronosSlowT=4.0;
++  SFX.spike();
++  showMsg('⏳ 时间减速！移速 ×0.25 · 跳跃 ×0.5 · 4 秒',2.0);
++  addParticles(P.worldX+16,P.worldY+27,22,'#7fe0ff',70,240);
++ }
++ // ② 时间回溯：回 60 血 + 瞬间 12 发环形线状弹幕
++ else if(mode==='cRewind'){
++  const before=b.hp;
++  const healAmt=(b.phase>=3)?20:60;   // 三阶段回血大幅降低，避免「限伤+回血」打不死
++  b.hp=Math.min(b.maxHp,b.hp+healAmt);
++  const healed=Math.round(b.hp-before);
++  for(let i=0;i<12;i++){
++   const a=i/12*Math.PI*2;
++   G.bullets.push({type:'ball',x:bx,y:by,
++    vx:Math.cos(a)*430,vy:Math.sin(a)*430,r:9,life:4.5,color:'#ffd166'});
++  }
++  addParticles(b.x+b.w/2,b.y+b.h/2,26,'#ffd166',120,320);
++  showMsg('⏪ 时间回溯 · 回复 '+healed+' 血 + 12 发环形弹幕',2.0);
++ }
++ // ③ 时间加速：弹幕 ×2.2 + 玩家技能和大招 CD 翻倍，持续 5 秒
++ else if(mode==='cHaste'){
++  G.cdDoubleT=5.0;
++  if(G.slashCd>0)G.slashCd=Math.min(SLASH_CD,G.slashCd*2);
++  if(P.ultCd>0)P.ultCd=Math.min(45,P.ultCd*2);
++  if(P.shieldCd>0)P.shieldCd=Math.min(30,P.shieldCd*2);
++  const n=Math.round(6*2.2);
++  for(let i=0;i<n;i++){
++   after(i*0.09,()=>{
++    if(!G.boss)return;
++    const dx=(player.worldX+PLAYER_W/2)-bx, dy=(player.worldY+player.h/2)-by;
++    const d=Math.hypot(dx,dy)||1;
++    G.bullets.push({type:'ball',x:bx,y:by,
++     vx:dx/d*520,vy:dy/d*520,r:8,life:4.5,color:'#c9bce8'});
++   });
++  }
++  showMsg('⏩ 时间加速！你的技能和大招 CD 翻倍 · 5 秒',2.2);
++ }
++ // ④ 时间闭环：玩家位置 3 个连锁标记，3 秒后连续三次爆炸
++ else if(mode==='cLoop'){
++  const base=P.worldX;
++  for(let i=0;i<3;i++){
++   G.chronosLoops.push({x:base+i*58,t:3.0+i*0.55,idx:i,r:60});
++  }
++  showMsg('🔗 时间闭环！三个标记 3 秒后连锁爆炸',2.0);
++ }
++ // ⑤ 时停：冻结玩家 1.5 秒 + 结束时环形大球弹幕
++ else if(mode==='cStop'){
++  G.freezeT=1.5;
++  after(1.5,()=>{
++   if(!G.boss)return;
++   for(let i=0;i<10;i++){
++    const a=i/10*Math.PI*2;
++    G.bullets.push({type:'ball',x:bx,y:by,
++     vx:Math.cos(a)*330,vy:Math.sin(a)*330,r:14,life:5,color:'#7fe0ff',softHome:0.55});
++   }
++   addParticles(bx,by,24,'#7fe0ff',130,340);
++  });
++  showMsg('⏸ 时停！1.5 秒后爆发环形弹幕',1.8);
++ }
++ // ⑥ 时之碎片：4 个投影同时释放各章 BOSS 的大招（每次随机抽 4 种，绝不固定）
++ else if(mode==='cShard'){
++  const pool=SHARD_KINDS.slice();
++  const pick=[];
++  for(let i=0;i<4&&pool.length;i++)
++   pick.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
++  for(let i=0;i<pick.length;i++){
++   const px=G.camX+150+i*170;
++   const py=76+i*22;
++   G.chronosShards.push({x:px,y:py,kind:pick[i],t:0.62,fired:false,life:2.6,shots:0});
++   addParticles(px,py,14,SHARD_COLOR[pick[i]]||'#c9bce8',80,240);
++  }
++  showMsg('💠 时之碎片！'+pick.map(k=>SHARD_NAME[k]).join(' / '),2.4);
++ }
++ // ⑦ 沙漏倒转：上下颠倒 8 秒 + 期间移速减半
++ else if(mode==='cHourglass'){
++  G.flipUDT=8.0;
++  G.chronosSlow=8.0; G.chronosSlowMul=0.5; G.jumpZoneMul=1;
++  G.chronosSlowT=8.0;
++  SFX.spike();
++  showMsg('⌛ 沙漏倒转！上下颠倒 8 秒 + 移速减半',2.4);
++ }
++ // ⑧ 时间炸弹：随机 8 个点球形爆炸，连续 3 波，间隔 0.8 秒
++ else if(mode==='cBomb'){
++  for(let wv=0;wv<3;wv++){
++   after(wv*0.8,()=>{
++    if(!G.boss)return;
++    for(let i=0;i<8;i++){
++     const bx2=G.camX+70+Math.random()*(W-160);
++     const by2=90+Math.random()*(GROUND_Y-140);
++     G.chronosBombs.push({x:bx2,y:by2,t:0.42,r:52});
++    }
++    SFX.spike();
++   });
++  }
++  showMsg('💣 时间炸弹！三波球形爆炸',2.0);
++ }
++ // ⑨ 时钟指针：分针 + 秒针反向旋转扫场
++ // 轴心挂在绳子高度：站在绳上 = 危险区，翻到绳子下方 = 安全区（指针朝下也不伤人）
++ else if(mode==='cHands'){
++  const hcy=G.ropeMode?(G.ropeY+8):(GROUND_Y-190);
++  G.clockHands.push({cx:G.camX+W*0.5,cy:hcy,
++   a1:Math.random()*Math.PI*2, a2:Math.random()*Math.PI*2,
++   sp1:1.15, sp2:-2.05, t:7.0, hitCd:0});
++  showMsg('🕐 时钟指针！翻到绳子下方躲避',2.2);
++ }
++ // ⑩ 永恒时刻：定住玩家 3 秒 + 禁用武器和大招 20 秒
++ else if(mode==='cEternal'){
++  G.freezeT=3.0;
++  G.ultBanT=20; G.weaponBanT=20;
++  SFX.spike();
++  showMsg('♾ 永恒时刻！定身 3 秒 + 武器/大招封禁 20 秒',2.6);
++ }
++}
++
++// ==================== 克罗诺斯：阶段/机制更新 ====================
++function updateChronos(b,dt){
++ // 阶段推进（400 → 250 → 150）
++ const ph=b.chronosPhases||[400,250,150];
++ if(b.phase<3){
++  const nextTotal=(b.phase===1)?(ph[0]+ph[1]):ph[2];
++  const drawn=(b.phase===1)?(ph[0]-b.hp):(ph[0]+ph[1]-b.hp);
++  if(b.hp<=0&&b.phase<3){
++   chronosNextPhase(b,ph);
++   return;
++  }
++ }
++ // —— 时间减速/沙漏减速 ——
++ if(G.chronosSlow>0){
++  G.chronosSlow-=dt;
++  if(G.chronosSlow<=0){ G.chronosSlow=0; G.chronosSlowMul=1; G.jumpZoneMul=1; }
++ }
++ // —— CD 翻倍 ——
++ if(G.cdDoubleT>0)G.cdDoubleT-=dt;
++ // —— 冻结 ——
++ if(G.freezeT>0)G.freezeT-=dt;
++ // —— 时间闭环：连锁爆炸 ——
++ for(const lp of G.chronosLoops){
++  lp.t-=dt;
++  if(lp.t<=0&&!lp.done){
++   lp.done=true;
++   const pl=playerRect();
++   if(rectsOverlap(pl,{x:lp.x-lp.r,y:GROUND_Y-150,w:lp.r*2,h:190})&&player.invuln<=0)hurtPlayer();
++   addParticles(lp.x,GROUND_Y-70,26,'#ffd166',130,340);
++   G.shake=Math.max(G.shake,12);
++  }
++ }
++ G.chronosLoops=G.chronosLoops.filter(l=>!l.done);
++ // —— 时间炸弹 ——
++ for(const bm of G.chronosBombs){
++  bm.t-=dt;
++  if(bm.t<=0&&!bm.done){
++   bm.done=true;
++   const pl=playerRect();
++   if(rectsOverlap(pl,{x:bm.x-bm.r,y:bm.y-bm.r,w:bm.r*2,h:bm.r*2})&&player.invuln<=0)hurtPlayer();
++   addParticles(bm.x,bm.y,20,'#ff8a3d',120,320);
++   G.shake=Math.max(G.shake,10);
++  }
++ }
++ G.chronosBombs=G.chronosBombs.filter(m=>!m.done);
++ // —— 时之碎片：投影蓄力后释放 ——
++ for(const sd of G.chronosShards){
++  sd.t-=dt; sd.life-=dt;
++  if(sd.t<=0&&!sd.fired){
++   chronosShardFire(sd);                 // 每个投影连放两发（间隔 0.85 秒），节奏更紧
++   sd.shots=(sd.shots||0)+1;
++   if(sd.shots>=2)sd.fired=true; else sd.t=0.85;
++  }
++ }
++ G.chronosShards=G.chronosShards.filter(s=>s.life>0);
++ // —— 时钟指针：扫到玩家扣血 ——
++ for(const hd of G.clockHands){
++  hd.t-=dt;
++  hd.a1+=hd.sp1*dt; hd.a2+=hd.sp2*dt;
++  if(hd.hitCd>0)hd.hitCd-=dt;
++  if(hd.hitCd<=0){
++   const pl=playerRect();
++   const pcx=pl.x+pl.w/2, pcy=pl.y+pl.h/2;
++   for(const a of [hd.a1,hd.a2]){
++    // 指针朝下那一半圈是安全区（提示语「躲到指针线下方」）：sin>0 即朝下，不掉血
++    if(Math.sin(a)>0.10)continue;
++    const dx=pcx-hd.cx, dy=pcy-hd.cy;
++    const dist=Math.hypot(dx,dy)||1;
++    if(dist>340)continue;
++    // 玩家只要站在轴心水平线以下就绝对安全
++    if(pcy>hd.cy+10)continue;
++    const ang=Math.atan2(dy,dx);
++    let diff=Math.abs(((ang-a+Math.PI*3)%(Math.PI*2))-Math.PI);
++    if(diff<0.16&&player.invuln<=0){
++     hurtPlayer(); hd.hitCd=0.9;
++     addParticles(pcx,pcy,16,'#ffd166',90,260);
++     break;
++    }
++   }
++  }
++ }
++ G.clockHands=G.clockHands.filter(h=>h.t>0);
++ // —— 攻击节奏：阶段 3 频率 ×1.5 ——
++ const rage=(b.phase===3)?0.9:(b.phase===2?1.1:1.3);
++ b.attackTimer-=dt;
++ if(b.attackTimer<=0&&b.safeGap<=0){
++  bossAttack();
++  b.attackTimer=(2.4+Math.random()*0.9)*rage;
++ }
++}
++function chronosShardFire(sd){
++ const tx=player.worldX+PLAYER_W/2, ty=player.worldY+player.h/2;
++ const k=sd.kind;
++ const gy=G.ropeMode?(G.ropeY+50):GROUND_Y;   // 绳索战：地面型弹幕贴着绳子下方生成
++ if(k==='missile'){          // 武士将军：追踪导弹
++  for(let i=0;i<3;i++){
++   G.bullets.push({type:'missile',x:sd.x,y:sd.y,vx:-260,vy:0,
++    tx:tx,ty:ty,r:9,life:4.5,color:'#ff6b9d',homing:true});
++  }
++ }else if(k==='sword'){      // 武士将军：剑气横扫
++  const a=Math.atan2(ty-sd.y,tx-sd.x);
++  for(let i=-1;i<=1;i++){
++   G.bullets.push({type:'ball',x:sd.x,y:sd.y,
++    vx:Math.cos(a+i*0.22)*560,vy:Math.sin(a+i*0.22)*560,r:8,life:4,color:'#bffcff'});
++  }
++ }else if(k==='laser'){      // 激光柱
++  G.bullets.push({type:'laser_warn',x:tx-18,y:0,w:36,h:H,life:1.0,color:'#ff6b9d',screenWave:true});
++  after(1.0,()=>{
++   if(!G.boss)return;
++   G.bullets.push({type:'laser_beam',x:tx-18,y:0,w:36,h:H,life:0.5,color:'#ff6b9d',screenWave:true});
++   const pl=playerRect();
++   if(Math.abs((pl.x+pl.w/2)-tx)<26&&player.invuln<=0)hurtPlayer();
++  });
++ }else if(k==='treeDrop'){   // 森罗喉：天降大树
++  G.bullets.push({type:'ball',x:tx,y:-60,vx:0,vy:620,r:20,life:3,color:'#7fff8b',big:true});
++ }else if(k==='ringSword'){  // 镇狱幽魇：环形剑阵（八剑包围后依次射向玩家）
++  const R=215;
++  for(let i=0;i<8;i++){
++   const a=(Math.PI*2*i)/8;
++   G.bullets.push({type:'gsword',
++    x:tx+Math.cos(a)*R, y:ty+Math.sin(a)*R*0.72,
++    vx:0,vy:0,rot:a+Math.PI/2,delay:i*0.08,
++    homing:true,launched:false,life:5,r:16,color:'#7dffb0'});
++  }
++ }else if(k==='lava'){       // 熔火魔君：岩浆喷泉（预警后窜起火柱）
++  for(let i=0;i<2;i++){
++   const gx=tx+rand(-70,70)+i*130*(Math.random()<0.5?-1:1);
++   G.bullets.push({type:'geyser',x:gx,y:gy,vx:0,vy:0,
++    w:44,maxH:G.ropeMode?240:(200+Math.random()*50),h:0,
++    t:0,warnT:0.55,holdT:0.55,life:2.2,color:'#ff8b3d'});
++  }
++ }else if(k==='fireRain'){   // 熔火魔君：火雨（留一条安全通道）
++  const safeX=tx+rand(-120,120);
++  for(let i=0;i<5;i++){
++   after(i*0.09,()=>{
++    if(!G.boss)return;
++    let fx=G.camX+60+Math.random()*820;
++    if(Math.abs(fx-safeX)<90)fx=safeX+(fx>safeX?130:-130);
++    G.bullets.push({type:'fire_rain',x:fx,y:-30,vx:0,vy:430,r:12,life:4,
++     color:'#ffb703',screenWave:true});
++   });
++  }
++ }else if(k==='meteor'){     // 熔火魔君：陨石（落点预警 → 砸下）
++  const my=G.ropeMode?(G.ropeY+2):(GROUND_Y-20);
++  G.bullets.push({type:'meteor_warn',x:tx,y:my,w:64,h:10,life:1.05,maxLife:1.05});
++  G.bullets.push({type:'meteor',x:tx,y:-60,vx:0,vy:760,r:26,life:5,
++   targetY:my,color:'#ff8b3d',screenWave:true});
++ }else if(k==='spore'){      // 森罗喉：毒孢云（缓慢飘来）
++  G.bullets.push({type:'spore',x:sd.x,y:sd.y,vx:-120,vy:rand(-20,20),
++   r:28,life:5.5,color:'#bfff00'});
++ }else{                      // 森罗喉：根须地刺浪
++  const startX=tx-150;
++  for(let i=0;i<3;i++){
++   G.bullets.push({type:'root_spike',x:startX+i*130,y:gy,vx:0,vy:0,
++    w:44,maxH:G.ropeMode?150:112,h:0,t:0,warnT:0.35,holdT:0.7,
++    life:2.0,color:'#7fff8b',screenWave:true});
++  }
++ }
++ SFX.spike();
++}
++function chronosNextPhase(b,ph){
++ const next=(b.phase===1)?2:3;
++ b.phase=next;
++ b.maxHp=ph[next-1];
++ b.hp=ph[next-1];
++ b.attackTimer=1.4;
++ b.safeGap=1.0;
++ b.transT=1.2;
++ G.shake=30;
++ G.chronosLoops=[];G.chronosBombs=[];G.chronosShards=[];G.clockHands=[];
++ G.freezeT=0;G.chronosSlow=0;G.chronosSlowMul=1;G.jumpZoneMul=1;
++ for(let i=0;i<5;i++){
++  after(i*0.11,()=>{
++   if(!G.boss)return;
++   addParticles(G.boss.x+G.boss.w/2,G.boss.y+G.boss.h/2,26,'#7fe0ff',140,380);
++  });
++ }
++ if(next===2)showMsg('⏳ 第二阶段 · '+ph[1]+' 血 · 所有技能 CD 减半',2.4);
++ else{
++  showMsg('⏳ 最终阶段 · '+ph[2]+' 血 · 攻击频率 ×1.5 · 时停可连发',2.6);
++  showMsg('🩸 时间壁垒：你对它的单次伤害被限制为 10 点',3.0);
++ }
++}
++
++// ==================== 隐藏 BOSS 额外绘制（预警/实体）====================
++function drawHiddenBossFx(){
++  if(G.boss&&G.boss.kind==='chronos')drawChronosFx();
++ else if(G.boss&&G.boss.kind==='iris')drawIrisFx();
++ else if(G.boss&&G.boss.kind==='pathos')drawPathosFx();
++}
++function mutateCast(b,bx,by,mul){
++ const pool=['pSpore','pSwarm','pArc','mlSpread','mlLaser','mlShock'];
++ const m=pool[Math.floor(Math.random()*pool.length)];
++ if(m==='mlSpread'){
++  for(let i=0;i<14;i++){const a=Math.PI*(0.15+0.7*i/13);G.bullets.push({type:'ball',x:bx,y:by,vx:Math.cos(a)*300,vy:Math.sin(a)*300,r:9,life:3.5,color:'#ff7b3d'});}
++ } else if(m==='mlLaser'){
++  for(let i=0;i<3;i++){const a=-0.6+i*0.6;G.bullets.push({type:'ball',x:bx,y:by,vx:Math.cos(a)*640,vy:Math.sin(a)*640,r:8,life:3,color:'#ff7b3d'});}
++ } else if(m==='mlShock'){
++  for(let i=0;i<10;i++){const dir=(i<5)?-1:1;G.bullets.push({type:'shock',x:G.camX+W/2,y:GROUND_Y-14,vx:dir*(300+(i%5)*40),vy:0,r:26,life:2.0,color:'#ff7b3d'});}
++ } else {
++  pathosSkill(b,m,bx,by,mul);
++ }
++}
++function updatePathos(dt){
++ if(!G.boss||G.boss.kind!=='pathos')return;
++ const P=player;
++ // 无敌 / 转场计时必须在这里递减：否则进三阶段时设的 invulnT=3 永久生效 → damageBoss 永久提前 return，三阶段无法被击败
++ if(G.boss.invulnT>0)G.boss.invulnT=Math.max(0,G.boss.invulnT-dt);
++ if(G.boss.transT>0)G.boss.transT=Math.max(0,G.boss.transT-dt);
++ // 腐化逐层独立消退
++ if(G.corruptStackT&&G.corruptStackT.length){
++  for(let i=G.corruptStackT.length-1;i>=0;i--){ G.corruptStackT[i]-=dt; if(G.corruptStackT[i]<=0)G.corruptStackT.splice(i,1); }
++  G.corruptStacks=G.corruptStackT.length;
++  if(G.corruptStacks===0)G.corruptHits=0;
++ }
++ for(let i=G.pathosPlants.length-1;i>=0;i--){
++  const pl=G.pathosPlants[i];
++  pl.t-=dt;
++  if(pl.t<=0&&!pl.boom){
++   pl.boom=true;
++   for(const o of G.pathosPlants){ if(o!==pl&&!o.boom&&Math.abs(o.x-pl.x)<90&&Math.abs(o.y-pl.y)<90)o.t=0; }
++   addParticles(pl.x,pl.y,26,'#9fd85a',120,320);
++   G.shake=Math.max(G.shake,8);
++   if(Math.hypot((P.worldX+PLAYER_W/2)-pl.x,(P.worldY+P.h/2)-pl.y)<pl.r+40 && P.invuln<=0) hurtPlayer();
++   after(0.05,function(){ if(G.boss){ const k=G.pathosPlants.indexOf(pl); if(k>=0)G.pathosPlants.splice(k,1);} });
++  }
++ }
++ for(let i=G.bugSwarm.length-1;i>=0;i--){
++  const bug=G.bugSwarm[i];
++  bug.t+=dt; bug.x+=bug.vx*dt;
++  bug.y+=((bug.ty!=null?bug.ty:(G.ropeMode?G.ropeY-30:GROUND_Y-30))-bug.y)*0.4*dt;
++  if(bug.x<G.camX-40){ G.bugSwarm.splice(i,1); continue; }
++  if(!bug.dead && Math.hypot((P.worldX+PLAYER_W/2)-bug.x,(P.worldY+P.h/2)-bug.y)<bug.r+24){
++   bug.dead=true;
++   addParticles(bug.x,bug.y,16,'#c8ff6b',90,240);
++   if(P.invuln<=0){
++    P.hp-=2; G.hpLost+=2; P.invuln=inBossFight()?BOSS_INVULN_TIME:INVULN_TIME; G.shake=14;
++    addParticles(P.worldX,P.worldY+P.h/2,16,'#ff4d6d',90,240); SFX.hurt();
++    if(P.hp<=0){P.hp=0;G.state='dead';G.endTimer=0;G.shake=24;playLoseJingle();}
++   }
++   G.bugSwarm.splice(i,1); continue;
++  }
++  if(bug.t>bug.life){ G.bugSwarm.splice(i,1); continue; }
++ }
++ for(let i=G.corruptGround.length-1;i>=0;i--){
++  const g=G.corruptGround[i];
++  g.t-=dt;
++  g.half=Math.min(g.maxHalf,g.half+g.spd*dt);
++  g.lastPillar-=dt;
++  if(g.lastPillar<=0){
++   g.lastPillar=0.8;
++   const px=g.x0+(Math.random()<0.5?-1:1)*g.half*(0.6+Math.random()*0.4);
++   G.bullets.push({type:'ball',x:px,y:(G.ropeMode?G.ropeY:GROUND_Y)-10,vx:0,vy:-520,r:12,life:0.9,color:'#7fff5a'});
++  }
++  if(g.t<=0)G.corruptGround.splice(i,1);
++ }
++ if(G.rootT>0){
++  G.bugDmgAcc=(G.bugDmgAcc||0)+dt;
++  if(G.bugDmgAcc>=1){ G.bugDmgAcc-=1; P.hp-=1; G.hpLost++; if(P.hp<=0){P.hp=0;G.state='dead';G.endTimer=0;G.shake=24;playLoseJingle();} }
++ }
++ if(G.sporeT>0)G.sporeT-=dt;
++ if(G.pathosSymbio>0)G.pathosSymbio-=dt;
++}
++function drawPathosFx(){
++ const t=G.t;
++ const P=player;
++ for(const g of G.corruptGround){
++  const x0=g.x0-G.camX;
++  if(x0<-g.maxHalf||x0>W+g.maxHalf)continue;
++  ctx.save();
++  ctx.globalAlpha=0.5;
++  const grd=ctx.createLinearGradient(0,GROUND_Y-60,0,GROUND_Y+30);
++  grd.addColorStop(0,'rgba(120,200,60,0.0)');grd.addColorStop(1,'rgba(90,160,40,0.55)');
++  ctx.fillStyle=grd;
++  ctx.fillRect(x0-g.half,GROUND_Y-56,g.half*2,86);
++  ctx.globalAlpha=1;ctx.strokeStyle='rgba(160,255,90,0.6)';ctx.lineWidth=2;
++  ctx.beginPath();ctx.moveTo(x0-g.half,GROUND_Y-50);ctx.quadraticCurveTo(x0-g.half+20,GROUND_Y-66,x0-g.half+40,GROUND_Y-50);ctx.stroke();
++  ctx.beginPath();ctx.moveTo(x0+g.half,GROUND_Y-50);ctx.quadraticCurveTo(x0+g.half-20,GROUND_Y-66,x0+g.half-40,GROUND_Y-50);ctx.stroke();
++  ctx.restore();
++ }
++ for(const bug of G.bugSwarm){
++  const x=bug.x-G.camX,y=bug.y;
++  if(x<-30||x>W+30)continue;
++  ctx.save();ctx.translate(Math.round(x),Math.round(y));
++  ctx.fillStyle='#c8ff6b';ctx.beginPath();ctx.arc(0,0,bug.r,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle='#1a3008';ctx.fillRect(-3,-3,2,2);ctx.fillRect(3,-3,2,2);
++  ctx.strokeStyle='#7fff5a';ctx.lineWidth=2;
++  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-8,-8);ctx.moveTo(0,0);ctx.lineTo(8,-8);ctx.moveTo(0,0);ctx.lineTo(-8,8);ctx.moveTo(0,0);ctx.lineTo(8,8);ctx.stroke();
++  ctx.restore();
++ }
++ for(const pl of G.pathosPlants){
++  const x=pl.x-G.camX,y=pl.y;
++  if(x<-40||x>W+40)continue;
++  const k=pl.boom?1:clamp(1-pl.t/2.0,0,1);
++  ctx.save();ctx.translate(Math.round(x),Math.round(y));
++  ctx.globalAlpha=0.9;
++  ctx.strokeStyle='#5fbf2a';ctx.lineWidth=4;
++  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-18);ctx.stroke();
++  ctx.fillStyle='#9fd85a';ctx.beginPath();ctx.arc(0,-22,pl.r*0.5*(0.6+k*0.6),0,Math.PI*2);ctx.fill();
++  ctx.fillStyle='#bfff00';ctx.globalAlpha=0.5+0.5*Math.abs(Math.sin(t*8));
++  ctx.beginPath();ctx.arc(0,-22,pl.r*0.3*(0.6+k*0.6),0,Math.PI*2);ctx.fill();
++  ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.font='bold 14px "Courier New",monospace';ctx.textAlign='center';
++  ctx.fillText(pl.t>0?pl.t.toFixed(1):'!',0,-34);
++  ctx.restore();
++ }
++ if(G.rootT>0){
++  const px=P.worldX+PLAYER_W/2-G.camX, py=P.worldY+P.h/2;
++  ctx.save();ctx.globalAlpha=0.8;ctx.strokeStyle='#5fbf2a';ctx.lineWidth=5;ctx.lineCap='round';
++  for(let i=0;i<5;i++){const a=i*Math.PI*2/5+t;ctx.beginPath();ctx.moveTo(px,py);ctx.quadraticCurveTo(px+Math.cos(a)*30,py+Math.sin(a)*30+10,px+Math.cos(a)*44,py+Math.sin(a)*44+18);ctx.stroke();}
++  ctx.restore();
++ }
++ if(G.pathosSymbio>0&&G.boss){
++  const bx=G.boss.x+G.boss.w/2-G.camX, by=G.boss.y+G.boss.h/2-(G.camY||0);
++  const px=P.worldX+PLAYER_W/2-G.camX, py=P.worldY+P.h/2-(G.camY||0);
++  ctx.save();ctx.globalAlpha=0.4+0.3*Math.sin(t*6);ctx.strokeStyle='#ffd166';ctx.lineWidth=3;ctx.setLineDash([8,8]);
++  ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(px,py);ctx.stroke();ctx.setLineDash([]);ctx.restore();
++ }
++
++ // 腐化叠伤 HUD（BOSS 头顶：层数 + 剩余时间）
++ if(G.boss&&G.boss.kind==='pathos'){
++  const hx=G.boss.x+G.boss.w/2-G.camX, hy=G.boss.y+(G.camY||0)-16;
++  const arr=G.corruptStackT||[], nextT=arr.length?Math.min.apply(null,arr):0;
++  const sTxt='腐化 ×'+G.corruptStacks+'   '+nextT.toFixed(1)+'s';
++  ctx.save();
++  if(G.flipUDT>0){ ctx.translate(hx,hy);ctx.scale(1,-1);ctx.translate(-hx,-hy); }
++  ctx.textAlign='center';ctx.textBaseline='middle';
++  ctx.font='bold 16px "Courier New",monospace';
++  ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillText(sTxt,hx+1,hy+1);
++  ctx.fillStyle=G.corruptStacks>0?'#c8ff6b':'#8aa06a';ctx.fillText(sTxt,hx,hy);
++  ctx.restore();
++ }
++}
++function drawChronosFx(){
++ const t=G.t;
++ // 时间闭环标记
++ for(const lp of G.chronosLoops){
++  const x=lp.x-G.camX;
++  if(x<-140||x>W+140)continue;
++  const k=1-clamp(lp.t/3.0,0,1);
++  ctx.save();
++  ctx.globalAlpha=0.30+0.35*Math.abs(Math.sin(t*9));
++  ctx.strokeStyle='#ffd166'; ctx.lineWidth=3;
++  ctx.beginPath(); ctx.arc(x,GROUND_Y-70,lp.r*(0.5+k*0.5),0,Math.PI*2); ctx.stroke();
++  ctx.globalAlpha=0.22;
++  ctx.fillStyle='#ffd166';
++  ctx.beginPath(); ctx.arc(x,GROUND_Y-70,lp.r*(0.5+k*0.5),0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=1;
++  ctx.fillStyle='#fff6d0';
++  ctx.font='bold 16px "Courier New",monospace';
++  ctx.textAlign='center';
++  ctx.fillText(lp.t>0?lp.t.toFixed(1):'!',x,GROUND_Y-70+6);
++  ctx.restore();
++ }
++ // 时间炸弹
++ for(const bm of G.chronosBombs){
++  if(bm.done)continue;
++  const x=bm.x-G.camX, y=bm.y+G.camY;
++  ctx.save();
++  ctx.globalAlpha=0.35+0.4*Math.abs(Math.sin(t*16));
++  ctx.strokeStyle='#ff8a3d'; ctx.lineWidth=3;
++  ctx.beginPath(); ctx.arc(x,y,bm.r,0,Math.PI*2); ctx.stroke();
++  ctx.globalAlpha=0.18;
++  ctx.fillStyle='#ff8a3d'; ctx.fill();
++  ctx.restore();
++ }
++ // 时之碎片投影
++ for(const sd of G.chronosShards){
++  const x=sd.x-G.camX, y=sd.y+G.camY;
++  const col=SHARD_COLOR[sd.kind]||'#c9bce8';
++  ctx.save();
++  ctx.globalAlpha=sd.fired?0.25:(0.55+0.35*Math.sin(t*12));
++  ctx.strokeStyle=col; ctx.lineWidth=2;
++  ctx.strokeRect(x-20,y-26,40,52);
++  ctx.fillStyle=col;
++  ctx.globalAlpha=sd.fired?0.18:(0.30+0.25*Math.sin(t*10));
++  ctx.fillRect(x-16,y-22,32,44);
++  ctx.globalAlpha=sd.fired?0.5:1;
++  ctx.fillStyle=col;
++  ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center';
++  ctx.fillText(SHARD_NAME[sd.kind]||'',x,y+40);
++  ctx.globalAlpha=1;
++  ctx.fillStyle='#7fe0ff';
++  ctx.fillRect(x-12,y-18,24,8);
++  ctx.fillRect(x-8,y-4,16,20);
++  ctx.globalAlpha=1;
++  ctx.restore();
++ }
++ // 时钟指针（分针 + 秒针反向扫）
++ for(const hd of G.clockHands){
++  const cx=hd.cx-G.camX, cy=hd.cy+G.camY;
++  ctx.save();
++  ctx.translate(cx,cy);
++  ctx.lineCap='round';
++  // 安全线：轴心水平线以下为安全区（提示玩家往下躲）
++  ctx.globalAlpha=0.30+0.14*Math.sin(t*6);
++  ctx.strokeStyle='#7fff8b'; ctx.lineWidth=2; ctx.setLineDash([10,8]);
++  ctx.beginPath(); ctx.moveTo(-360,10); ctx.lineTo(360,10); ctx.stroke();
++  ctx.setLineDash([]);
++  ctx.globalAlpha=0.55;
++  ctx.fillStyle='#7fff8b';
++  ctx.font='bold 12px "Courier New",monospace'; ctx.textAlign='left';
++  ctx.fillText('↓ 安全区',-356,26);
++  ctx.globalAlpha=1;
++  // 分针（金色，慢）
++  ctx.save(); ctx.rotate(hd.a1);
++  ctx.globalAlpha=0.30; ctx.strokeStyle='#ffd166'; ctx.lineWidth=10;
++  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(340,0); ctx.stroke();
++  ctx.globalAlpha=0.95; ctx.strokeStyle='#fff6d0'; ctx.lineWidth=3;
++  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(340,0); ctx.stroke();
++  ctx.restore();
++  // 秒针（青色，快，反向）
++  ctx.save(); ctx.rotate(hd.a2);
++  ctx.globalAlpha=0.30; ctx.strokeStyle='#7fe0ff'; ctx.lineWidth=7;
++  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(300,0); ctx.stroke();
++  ctx.globalAlpha=0.95; ctx.strokeStyle='#e0fbff'; ctx.lineWidth=2;
++  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(300,0); ctx.stroke();
++  ctx.restore();
++  // 轴心
++  ctx.fillStyle='#0b0a20';
++  ctx.beginPath(); ctx.arc(0,0,13,0,Math.PI*2); ctx.fill();
++  ctx.strokeStyle='#ffd166'; ctx.lineWidth=3;
++  ctx.beginPath(); ctx.arc(0,0,13,0,Math.PI*2); ctx.stroke();
++  ctx.restore();
++ }
++ // 时间减速：屏幕边缘蓝色时滞
++ if(G.chronosSlow>0){
++  ctx.save();
++  const g=ctx.createRadialGradient(W/2,H/2,140,W/2,H/2,470);
++  g.addColorStop(0,'rgba(127,224,255,0)');
++  g.addColorStop(1,'rgba(127,224,255,'+(0.16+0.08*Math.sin(t*4))+')');
++  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
++  ctx.restore();
++ }
++ // 时停：全屏灰白冻结感
++ if(G.freezeT>0){
++  ctx.save();
++  ctx.globalAlpha=0.14+0.05*Math.sin(t*22);
++  ctx.fillStyle='#dff3ff'; ctx.fillRect(0,0,W,H);
++  ctx.restore();
++ }
++}
++
++// 第二 / 三章隐藏 BOSS 贴图占位（后续批次实现）
++// ==================== 第二章 隐藏 BOSS：镜之魔女 · 伊莉丝 ====================
++// 750 血 → 50% 时「破镜」分裂成 3 个共享血量的镜像（375），每碎一个其余攻击 +50%
++// 全部为绳索战（绳上=危险区 / 绳下=安全区），背景为独立镜厅，贴图全新绘制
++
++// ===== 背景：破碎镜厅（与火山章暗红熔岩完全不同）=====
++function drawIrisBg(){
++ const t=G.t, off=G.camX*0.03;
++ const g=ctx.createLinearGradient(0,0,0,H);
++ g.addColorStop(0,'#07051a');
++ g.addColorStop(0.40,'#241a48');
++ g.addColorStop(0.72,'#4b3a72');
++ g.addColorStop(1,'#b9a7e0');
++ ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
++ // 穹顶光带（从镜厅顶端洒下的银光）
++ for(let i=0;i<5;i++){
++  const bx=((i*214-off*0.5)%1180)-110;
++  ctx.globalAlpha=0.10+0.05*Math.sin(t*1.2+i);
++  ctx.fillStyle='#e0c8ff';
++  ctx.beginPath();
++  ctx.moveTo(bx,0); ctx.lineTo(bx+70,0);
++  ctx.lineTo(bx+150,H*0.62); ctx.lineTo(bx+40,H*0.62);
++  ctx.closePath(); ctx.fill();
++ }
++ ctx.globalAlpha=1;
++ // 远景：一排排拱形镜框（缓慢明暗呼吸）
++ for(let i=0;i<6;i++){
++  const mx=((i*172-off*0.65)%1160)-100;
++  const mw=118, mh=250+((i%3)*26);
++  const my=H*0.30-((i%2)?18:0);
++  ctx.globalAlpha=0.55;
++  ctx.fillStyle='#150e2c'; ctx.fillRect(Math.round(mx),Math.round(my),mw,mh);
++  // 镜面
++  const mg=ctx.createLinearGradient(mx,my,mx+mw,my+mh);
++  mg.addColorStop(0,'#6a5aa0'); mg.addColorStop(0.5,'#c8b8f0'); mg.addColorStop(1,'#4a3a72');
++  ctx.globalAlpha=0.42+0.10*Math.sin(t*0.8+i);
++  ctx.fillStyle=mg; ctx.fillRect(Math.round(mx+9),Math.round(my+10),mw-18,mh-22);
++  // 镜框金边
++  ctx.globalAlpha=0.75; ctx.strokeStyle='#d8c8ff'; ctx.lineWidth=3;
++  ctx.strokeRect(Math.round(mx+4),Math.round(my+5),mw-8,mh-12);
++  // 裂纹
++  ctx.globalAlpha=0.5; ctx.strokeStyle='#ffffff'; ctx.lineWidth=1.4;
++  ctx.beginPath();
++  ctx.moveTo(mx+22,my+18); ctx.lineTo(mx+52,my+mh*0.45);
++  ctx.lineTo(mx+34,my+mh*0.72); ctx.lineTo(mx+70,my+mh-16);
++  ctx.stroke();
++  ctx.globalAlpha=1;
++ }
++ // 中央大镜（背景核心：里面有玩家的"倒影"剪影）
++ {
++  const cx=W*0.5, cy=H*0.42, rw=210, rh=270;
++  ctx.globalAlpha=0.30;
++  const cg=ctx.createRadialGradient(cx,cy,20,cx,cy,rw);
++  cg.addColorStop(0,'#e8dcff'); cg.addColorStop(1,'rgba(120,96,180,0)');
++  ctx.fillStyle=cg;
++  ctx.beginPath(); ctx.ellipse(cx,cy,rw*0.62,rh*0.52,0,0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=0.55; ctx.strokeStyle='#e0c8ff'; ctx.lineWidth=4;
++  ctx.beginPath(); ctx.ellipse(cx,cy,rw*0.58,rh*0.48,0,0,Math.PI*2); ctx.stroke();
++  ctx.globalAlpha=0.16+0.08*Math.sin(t*1.6);
++  ctx.fillStyle='#f4ecff';
++  ctx.beginPath(); ctx.ellipse(cx,cy-20,rw*0.30,rh*0.20,0,0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=1;
++ }
++ // 漂浮的镜碎片（缓慢旋转）
++ for(let i=0;i<14;i++){
++  const sx=((i*73+Math.sin(t*0.3+i)*30-off*0.9)%(W+160))-80;
++  const sy=70+((i*47+Math.cos(t*0.4+i)*26)%(H-160));
++  ctx.save(); ctx.translate(Math.round(sx),Math.round(sy));
++  ctx.rotate(t*(i%2?0.5:-0.4)+i);
++  ctx.globalAlpha=0.30+0.22*Math.abs(Math.sin(t*1.4+i));
++  ctx.fillStyle=i%3===0?'#ffffff':'#c8b8f0';
++  ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(6,7); ctx.lineTo(-6,4); ctx.closePath(); ctx.fill();
++  ctx.restore();
++ }
++ ctx.globalAlpha=1;
++ // 地面：镜面倒影平台
++ const gg=ctx.createLinearGradient(0,GROUND_Y-40,0,H);
++ gg.addColorStop(0,'rgba(24,16,52,0)');
++ gg.addColorStop(1,'rgba(12,8,28,0.95)');
++ ctx.fillStyle=gg; ctx.fillRect(0,GROUND_Y-40,W,H-GROUND_Y+40);
++ ctx.globalAlpha=0.35+0.15*Math.sin(t*2);
++ ctx.strokeStyle='#e0c8ff'; ctx.lineWidth=2;
++ for(let i=0;i<8;i++){
++  const cxp=((i*133-off*1.1)%1120)-80;
++  ctx.beginPath(); ctx.moveTo(cxp,GROUND_Y+10);
++  ctx.lineTo(cxp+26,GROUND_Y+34); ctx.lineTo(cxp+8,GROUND_Y+62); ctx.stroke();
++ }
++ ctx.globalAlpha=1;
++}
++
++// ==================== 伊莉丝贴图（全新）：镜面头纱 + 碎镜礼裙 + 手持镜刃 ====================
++// 设计网格 92 x 118（比克罗诺斯更小）
++function bossArtIris(b,bx,by,c,A){
++ const t=G.t,w=b.w,h=b.h;
++ const atk=Math.max(0,Math.min(1,(b.attackGlow||0)/0.5));
++ const ph=b.phase||1;
++ const hover=Math.sin(t*1.6)*2.2;
++ ctx.save();
++ ctx.translate(bx,by);
++ ctx.scale(w/92,h/118);
++ ctx.translate(0,hover);
++ ctx.globalAlpha=A;
++
++ // ===== 身后：悬浮镜环（缓慢反向旋转）=====
++ const mirrorRing=(cx,cy,r,sp,col,al)=>{
++  ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*sp);
++  ctx.globalAlpha=A*al; ctx.strokeStyle=col; ctx.lineWidth=2.2;
++  for(let k=0;k<3;k++){
++   const a0=k*Math.PI*2/3+0.10, a1=(k+1)*Math.PI*2/3-0.10;
++   ctx.beginPath(); ctx.arc(0,0,r,a0,a1); ctx.stroke();
++  }
++  ctx.globalAlpha=A*al*0.6; ctx.lineWidth=1;
++  for(let k=0;k<10;k++){
++   const a=k/10*Math.PI*2;
++   ctx.beginPath();
++   ctx.moveTo(Math.cos(a)*r*0.86,Math.sin(a)*r*0.86);
++   ctx.lineTo(Math.cos(a)*r*0.98,Math.sin(a)*r*0.98);
++   ctx.stroke();
++  }
++  ctx.restore();
++ };
++ mirrorRing(46,44,40,0.30,'#c8b8f0',0.55);
++ mirrorRing(46,44,31,-0.46,'#ffffff',0.40);
++ mirrorRing(46,44,22,0.62,'#bffcff',0.30);
++
++ // ===== 礼裙：碎镜拼成的裙摆 =====
++ ctx.fillStyle=c.shadow;
++ ctx.beginPath();
++ ctx.moveTo(30,64); ctx.lineTo(18,116); ctx.lineTo(40,104);
++ ctx.lineTo(46,118); ctx.lineTo(56,102); ctx.lineTo(66,116);
++ ctx.lineTo(74,104); ctx.lineTo(62,64);
++ ctx.closePath(); ctx.fill();
++ // 裙上的镜片反光
++ for(let i=0;i<9;i++){
++  ctx.globalAlpha=A*(0.35+0.35*Math.abs(Math.sin(t*2.2+i*0.7)));
++  ctx.fillStyle=i%2?'#d8c8ff':'#bffcff';
++  const px=22+i*5, py=76+((i*13)%34);
++  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px+5,py+3); ctx.lineTo(px+1,py+8); ctx.closePath(); ctx.fill();
++ }
++ ctx.globalAlpha=A;
++ // 腰封 + 腰带镜扣
++ ctx.fillStyle=c.body; ctx.fillRect(31,60,30,7);
++ ctx.fillStyle=c.gold; ctx.fillRect(40,61,12,5);
++ ctx.fillStyle='#ffffff'; ctx.fillRect(44,61,4,5);
++
++ // ===== 躯干：紧身镜甲 =====
++ ctx.fillStyle=c.body; ctx.fillRect(33,32,26,29);
++ ctx.fillStyle=c.bodyLt; ctx.fillRect(36,35,20,23);
++ // 胸口菱形镜芯（脉动）
++ {
++  const beat=0.55+0.45*Math.sin(t*3.2);
++  ctx.globalAlpha=A*(0.6+0.4*beat);
++  const cg=ctx.createRadialGradient(46,46,1,46,46,11);
++  cg.addColorStop(0,'#ffffff'); cg.addColorStop(0.5,'#c8b8f0');
++  cg.addColorStop(1,'rgba(200,184,240,0)');
++  ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(46,46,11,0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=A;
++  ctx.fillStyle='#f4ecff';
++  ctx.beginPath(); ctx.moveTo(46,38); ctx.lineTo(53,46); ctx.lineTo(46,54); ctx.lineTo(39,46); ctx.closePath(); ctx.fill();
++  ctx.strokeStyle=c.gold; ctx.lineWidth=1.1;
++  ctx.beginPath(); ctx.moveTo(46,38); ctx.lineTo(53,46); ctx.lineTo(46,54); ctx.lineTo(39,46); ctx.closePath(); ctx.stroke();
++ }
++
++ // ===== 手臂：左手持镜盾 / 右手镜刃 =====
++ // 左手（镜盾）
++ ctx.fillStyle=c.body; ctx.fillRect(20,36,10,24);
++ ctx.save(); ctx.translate(15,58); ctx.rotate(Math.sin(t*1.3)*0.10);
++ ctx.fillStyle=c.shadow; ctx.beginPath(); ctx.ellipse(0,0,11,14,0,0,Math.PI*2); ctx.fill();
++ ctx.globalAlpha=A*(0.6+0.3*Math.sin(t*2.4));
++ ctx.fillStyle='#d8c8ff'; ctx.beginPath(); ctx.ellipse(0,0,8,11,0,0,Math.PI*2); ctx.fill();
++ ctx.globalAlpha=A;
++ ctx.strokeStyle=c.gold; ctx.lineWidth=1.6;
++ ctx.beginPath(); ctx.ellipse(0,0,9,12,0,0,Math.PI*2); ctx.stroke();
++ ctx.restore();
++ // 右手（镜刃，蓄力时更亮）
++ ctx.fillStyle=c.body; ctx.fillRect(58,36,10,24);
++ ctx.save(); ctx.translate(72,58); ctx.rotate(-0.35+Math.sin(t*1.7)*0.12);
++ ctx.fillStyle='#e8dcff';
++ ctx.beginPath(); ctx.moveTo(0,-22); ctx.lineTo(6,0); ctx.lineTo(0,16); ctx.lineTo(-6,0); ctx.closePath(); ctx.fill();
++ ctx.globalAlpha=A*(0.4+0.6*atk);
++ ctx.fillStyle='#ffffff';
++ ctx.beginPath(); ctx.moveTo(0,-22); ctx.lineTo(3,0); ctx.lineTo(0,10); ctx.lineTo(-3,0); ctx.closePath(); ctx.fill();
++ ctx.globalAlpha=A;
++ ctx.restore();
++
++ // ===== 头：镜面头纱（面部是一块会碎裂的镜子）=====
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(34,8,24,26);
++ // 头纱（飘动）
++ ctx.globalAlpha=A*0.9;
++ ctx.fillStyle=c.bodyLt;
++ ctx.beginPath();
++ ctx.moveTo(30,10); ctx.lineTo(62,10); ctx.lineTo(66,34);
++ ctx.lineTo(26,34); ctx.closePath(); ctx.fill();
++ ctx.globalAlpha=A;
++ // 面镜
++ {
++  const fg=ctx.createLinearGradient(36,12,58,32);
++  fg.addColorStop(0,'#ffffff'); fg.addColorStop(0.5,'#c8b8f0'); fg.addColorStop(1,'#8a7ab8');
++  ctx.fillStyle=fg; ctx.fillRect(36,12,20,18);
++  // 裂纹（越多越接近分裂）
++  ctx.strokeStyle='rgba(255,255,255,0.85)'; ctx.lineWidth=1;
++  const cracks=ph>=2?6:3;
++  for(let i=0;i<cracks;i++){
++   ctx.beginPath();
++   ctx.moveTo(38+i*3,12); ctx.lineTo(41+i*3,22); ctx.lineTo(38+i*3,30);
++   ctx.stroke();
++  }
++  // 眼（两道发光缝隙）
++  const eg=0.6+0.4*Math.sin(t*4);
++  ctx.globalAlpha=A*eg;
++  ctx.fillStyle=c.eye;
++  ctx.fillRect(39,18,5,3); ctx.fillRect(48,18,5,3);
++  ctx.globalAlpha=A;
++ }
++ // 头冠：三棱镜片
++ ctx.fillStyle=c.gold;
++ ctx.beginPath(); ctx.moveTo(46,2); ctx.lineTo(52,10); ctx.lineTo(40,10); ctx.closePath(); ctx.fill();
++ ctx.fillStyle='#ffffff';
++ for(let i=0;i<3;i++){
++  ctx.globalAlpha=A*(0.4+0.4*Math.abs(Math.sin(t*2+i)));
++  ctx.fillRect(41+i*4,6,2,4);
++ }
++ ctx.globalAlpha=A;
++
++ // ===== 环绕碎片 =====
++ for(let i=0;i<7;i++){
++  const a=t*((i%2)?-0.7:0.7)+i*0.9;
++  const fx=46+Math.cos(a)*44, fy=52+Math.sin(a)*22;
++  ctx.save(); ctx.translate(fx,fy); ctx.rotate(a*2);
++  ctx.globalAlpha=A*(0.32+0.26*Math.abs(Math.sin(t*2+i)));
++  ctx.fillStyle=(i%2)?c.gold:'#ffffff';
++  ctx.fillRect(-2.6,-1,5.2,2);
++  ctx.fillRect(-1,-2.6,2,5.2);
++  ctx.restore();
++ }
++ // ===== 二阶段（分裂态）：猩紫镜像领域 =====
++ if(ph>=2){
++  ctx.globalAlpha=A*(0.14+0.10*Math.sin(t*4.2));
++  const rg=ctx.createRadialGradient(46,52,8,46,52,54);
++  rg.addColorStop(0,'rgba(224,200,255,0)');
++  rg.addColorStop(1,'rgba(224,200,255,0.9)');
++  ctx.fillStyle=rg; ctx.beginPath(); ctx.arc(46,52,54,0,Math.PI*2); ctx.fill();
++ }
++ ctx.globalAlpha=1;
++ ctx.restore();
++}
++
++// ==================== 伊莉丝技能 ====================
++function irisSkill(b,mode,bx,by,mul){
++ const P=player;
++ const ph=b.phase||1;
++ // 镜像越少攻击越凶：+50% 体现在弹幕数量上（不再压缩出招间隔，避免必死）
++ mul=mul*(G.irisAtkMul||1);
++ // 记录出招历史（供「复制技能」重放，iCopy 自身不入历史）
++ if(mode!=='iCopy'&&mode!=='iBreak'){
++  b.recent=b.recent||[];
++  b.recent.push(mode);
++  if(b.recent.length>6)b.recent.shift();
++ }
++
++ // ① 镜面反射：8 秒内投出的手里剑被反弹 + 分裂 3 发 + 加速 1.5 倍
++ if(mode==='iMirror'){
++  G.irisMirror=8.0;
++  G.irisMirrorT=0;
++  G.irisMirrors=[];
++  for(let i=0;i<3;i++)
++   G.irisMirrors.push({x:G.camX+150+i*230,y:110+(i%2?70:0),w:92,h:150,t:8.0});
++  SFX.spike();
++  showMsg('🪞 镜面反射！8 秒内手里剑会被弹回来（×3 · 1.5 倍速）',2.4);
++ }
++ // ② 镜像分身：5 个分身，真身眼睛闪烁，撞中真身造成 50 伤害
++ else if(mode==='iClone'){
++  const real=Math.floor(Math.random()*5);
++  G.irisClones=[];
++  for(let i=0;i<5;i++)
++   G.irisClones.push({x:G.camX+W-50-i*145,y:G.ropeY-118,w:50,h:118,
++                      vx:-165,real:(i===real),dead:false,blink:0});
++  showMsg('👥 镜像分身！撞中眼睛闪烁的真身（50 伤害）',2.4);
++ }
++ // ③ 左右镜像：左右反转 10 秒 + 跳跃键反转（S 变跳 / W 变潜行）
++ else if(mode==='iInvert'){
++  G.invertCtrlT=10.0;
++  G.irisJumpInv=10.0;
++  SFX.spike();
++  showMsg('🔁 左右镜像！左右反转 10 秒 · S=跳 / W=潜行',2.6);
++ }
++ // ④ 镜像行走：完全镜像玩家 X 坐标 6 秒
++ else if(mode==='iWalk'){
++  G.irisWalk=6.0;
++  showMsg('🪞 镜像行走！她完全复刻你的走位',2.0);
++ }
++ // ⑤ 折射激光：蓝色线性激光，反射 5 次
++ else if(mode==='iLaser'){
++  const n=3;
++  for(let i=0;i<n;i++){
++   const a=-0.75+i*0.75;
++   G.irisLasers.push({x:bx,y:by,vx:Math.cos(a)*540,vy:Math.sin(a)*540,
++                      b:0,life:6.5,len:70});
++  }
++  SFX.laser();
++  showMsg('🔷 折射激光！会反弹 5 次',2.0);
++ }
++ // ⑥ 碎裂风暴：碎片缓慢追踪，可被剑气清除
++ else if(mode==='iShard'){
++  const n=Math.round(9+mul*3);
++  for(let i=0;i<n;i++){
++   after(i*0.13,()=>{
++    if(!G.boss)return;
++    const a=Math.random()*Math.PI*2;
++    G.bullets.push({type:'ball',x:bx+Math.cos(a)*40,y:by+Math.sin(a)*50,
++     vx:Math.cos(a)*200,vy:Math.sin(a)*200,r:10,life:5.5,
++     color:'#e0c8ff',frag:true,softHome:1.0});
++   });
++  }
++  showMsg('💥 碎裂风暴！碎片追踪而来 · 剑气可清除',2.2);
++ }
++ // ⑦ 镜像交换：三个镜像玩家，每隔 3 秒随机与玩家换位置
++ else if(mode==='iSwap'){
++  G.irisSwapImg=[];
++  for(let i=0;i<3;i++)
++   G.irisSwapImg.push({x:G.camX+130+Math.random()*(W-260),
++                       side:(Math.random()<0.5?1:-1),
++                       t:2.0+i*3.0,done:false});
++  showMsg('🔄 镜像交换！镜子里的你会和你换位',2.4);
++ }
++ // ⑧ 复制技能：复制玩家的 雷盾（无敌8s）/ 剑气（3 伤害）/ 火龙卷（2×6）
++ else if(mode==='iCopy'){
++  b.invulnT=8.0;
++  showMsg('🌀 复制技能！雷盾 8 秒无敌 + 剑气 + 火龙卷',2.6);
++  after(1.0,()=>{ if(!G.boss)return; irisCopySlash(b); });
++  after(2.6,()=>{ if(!G.boss)return; irisCopyTornado(b); });
++ }
++ // ⑨ 万花筒：屏幕被分成 6 块
++ else if(mode==='iKaleido'){
++  G.irisKaleido=3.5;
++  SFX.spike();
++  showMsg('🌸 万花筒！视野被切成 6 块',2.4);
++ }
++ // ⑩ 破镜：分裂成 3 个共享血量的镜像
++ else if(mode==='iBreak'){
++  irisSplit(b);
++ }
++}
++// 复制技 · 剑气：对玩家 3 点伤害
++function irisCopySlash(b){
++ const P=player;
++ G.bullets.push({type:'ball',x:b.x+b.w/2,y:b.y+b.h/2,
++  vx:(P.worldX>b.x?-1:1)*720,vy:0,r:12,life:3,
++  color:'#ffffff',irisSlash:true});
++ addParticles(b.x+b.w/2,b.y+b.h/2,18,'#ffffff',110,300);
++ SFX.dash();
++}
++// 复制技 · 火龙卷：2 伤害 × 6 段
++function irisCopyTornado(b){
++ const P=player;
++ G.irisTornado={x:P.worldX,y:G.ropeY-96,r:74,t:0,tick:0,maxTick:6,life:2.8};
++ showMsg('🌪 火龙卷！2 伤害 × 6 段',1.8);
++ SFX.dash();
++}
++
++// ==================== 伊莉丝：破镜分裂 ====================
++function irisSplit(b){
++ const ph=b.irisPhases||[750,375];
++ b.phase=2;
++ b.maxHp=ph[1];
++ b.hp=ph[1];
++ b.irisPhasesUsed=true;
++ b.minis=[];
++ // 三个独立魔女：各自配色 / 技能组 / 独立出招节奏（共享同一血量池）
++ const tints=['#bffcff','#e0c8ff','#ff9bd4'];
++ const skills=[['iShard','iLaser','iMirror'],['iClone','iKaleido','iSwap'],['iWalk','iInvert','iLaser']];
++ const baseX=[G.camX+250, G.camX+W*0.5-35, G.camX+W-290];
++ for(let i=0;i<3;i++)
++  b.minis.push({x:baseX[i],y:G.ropeY-150,w:70,h:130,
++                dead:false,idx:i,seed:i*1.7,tint:tints[i],skills:skills[i],
++                atkT:2.6+i*0.7,hitFlash:0});
++ G.irisAtkMul=1;
++ G.irisClones=[];G.irisSwapImg=[];G.irisLasers=[];
++ G.irisTornado=null;
++ b.attackTimer=1.2; b.safeGap=1.0; b.transT=1.2;
++ G.shake=32;
++ for(let i=0;i<6;i++){
++  after(i*0.1,()=>{
++   if(!G.boss)return;
++   addParticles(G.boss.x+G.boss.w/2,G.boss.y+G.boss.h/2,22,'#e0c8ff',150,380);
++  });
++ }
++ showMsg('🪞 破镜！分裂成三个镜像 · 共享 '+ph[1]+' 血量',3.0);
++ showMsg('⚔ 三个镜像各自出招，用不同技能围攻你！',2.6);
++}
++
++// ==================== 伊莉丝：每帧更新 ====================
++function updateIris(b,dt){
++ const ph=b.phase||1;
++ // —— 雷盾无敌 ——
++ if(b.invulnT>0)b.invulnT=Math.max(0,b.invulnT-dt);
++ // —— 一阶段：血量到 50% 自动破镜分裂 ——
++ if(ph===1&&b.hp<=b.maxHp*0.5){ irisSplit(b); return; }
++ // —— 二阶段：三个独立魔女，各自按自己的 atkT 独立出招（攻击调度见下方「攻击节奏」段）——
++ for(const m of b.minis){
++  if(m.dead)continue;
++  m.y=G.ropeY-150+Math.sin(G.t*1.5+m.seed)*8;   // 轻微悬浮
++ }
++
++ // —— 镜面反射：把手里剑弹回玩家 ——
++ if(G.irisMirror>0){
++  G.irisMirror-=dt;
++  for(const mr of G.irisMirrors)mr.t-=dt;
++  G.irisMirrors=G.irisMirrors.filter(m=>m.t>0);
++  G.irisMirrorT-=dt;
++  if(G.irisMirrorT<=0&&G.shurikens.length){
++   G.irisMirrorT=0.45;
++   const s=G.shurikens.pop();
++   const mr=G.irisMirrors.length?G.irisMirrors[0]:{x:G.camX+W*0.5,y:150};
++   const px=player.worldX+PLAYER_W/2, py=player.worldY+player.h/2;
++   const a0=Math.atan2(py-(mr.y+70),px-(mr.x+46));
++   for(let i=-1;i<=1;i++){
++    const a=a0+i*0.26;
++    G.bullets.push({type:'ball',x:mr.x+46,y:mr.y+70,
++     vx:Math.cos(a)*780,vy:Math.sin(a)*780,r:9,life:3.4,color:'#ffffff',mirror:true});
++   }
++   addParticles(mr.x+46,mr.y+70,12,'#e0c8ff',90,260);
++   showMsg('↩ 手里剑被镜面弹回！',1.0);
++  }
++  if(G.irisMirror<=0){G.irisMirror=0;G.irisMirrors=[];}
++ }
++ // —— 镜像分身：移动 + 碰撞 ——
++ if(G.irisClones&&G.irisClones.length){
++  for(const cp of G.irisClones){
++   if(cp.dead)continue;
++   cp.x+=cp.vx*dt;
++   cp.blink+=dt;
++   if(rectsOverlap(playerRect(),{x:cp.x,y:cp.y,w:cp.w,h:cp.h})){
++    cp.dead=true;
++    if(cp.real){
++     damageBoss(50);
++     addParticles(cp.x+cp.w/2,cp.y+cp.h/2,26,'#ffffff',130,340);
++     showMsg('✨ 撞中真身！-50 血',1.8);
++     G.irisClones=[];
++     break;
++    }else{
++     if(player.invuln<=0)hurtPlayer();
++     addParticles(cp.x+cp.w/2,cp.y+cp.h/2,18,'#8a7ab8',80,240);
++     showMsg('💀 是镜像！找眼睛闪烁的真身',1.4);
++    }
++   }
++  }
++  G.irisClones=G.irisClones.filter(c=>!c.dead&&c.x>G.camX-160);
++ }
++ // —— 镜像行走：完全镜像玩家 X ——
++ if(G.irisWalk>0){
++  G.irisWalk-=dt;
++  const mirrorX=G.camX+W-(player.worldX-G.camX)-b.w;
++  b.x+=((mirrorX)-b.x)*Math.min(1,dt*4.5);
++  if(G.irisWalk<=0)G.irisWalk=0;
++ }
++ // —— 跳跃/潜行反转 ——
++ if(G.irisJumpInv>0)G.irisJumpInv=Math.max(0,G.irisJumpInv-dt);
++ // —— 镜像交换 ——
++ if(G.irisSwapImg&&G.irisSwapImg.length){
++  for(const im of G.irisSwapImg){
++   if(im.done)continue;
++   im.t-=dt;
++   if(im.t<=0){
++    im.done=true;
++    const px=player.worldX, ps=player.ropeSide;
++    player.worldX=im.x;
++    if(G.ropeMode){
++     player.ropeSide=im.side;
++     player.worldY=(im.side===1)?(G.ropeY-player.h):G.ropeY;
++     player.vy=0;player.onGround=true;player.jumps=0;
++    }
++    im.x=px; im.side=ps;
++    addParticles(player.worldX+16,player.worldY+27,18,'#e0c8ff',100,280);
++    G.shake=Math.max(G.shake,12);
++    showMsg('🔄 位置交换！',1.2);
++   }
++  }
++  G.irisSwapImg=G.irisSwapImg.filter(i=>!i.done);
++ }
++ // —— 万花筒 ——
++ if(G.irisKaleido>0)G.irisKaleido=Math.max(0,G.irisKaleido-dt);
++ // —— 折射激光：碰壁反弹 5 次 ——
++ for(const ls of G.irisLasers){
++  ls.x+=ls.vx*dt; ls.y+=ls.vy*dt; ls.life-=dt;
++  const L=G.camX+8, R=G.camX+W-8, T=16, B=GROUND_Y-8;
++  if(ls.x<L){ls.x=L;ls.vx=-ls.vx;ls.b++;}
++  else if(ls.x>R){ls.x=R;ls.vx=-ls.vx;ls.b++;}
++  if(ls.y<T){ls.y=T;ls.vy=-ls.vy;ls.b++;}
++  else if(ls.y>B){ls.y=B;ls.vy=-ls.vy;ls.b++;}
++  const pl=playerRect();
++  if(rectsOverlap(pl,{x:ls.x-14,y:ls.y-14,w:28,h:28})&&player.invuln<=0){
++   hurtPlayer();
++   addParticles(ls.x,ls.y,14,'#bffcff',100,280);
++  }
++ }
++ G.irisLasers=G.irisLasers.filter(l=>l.life>0&&l.b<=5);
++ // —— 复制技 · 火龙卷：2 伤害 × 6 段 ——
++ if(G.irisTornado){
++  const tn=G.irisTornado;
++  tn.t+=dt; tn.life-=dt;
++  if(tn.t>=0.40&&tn.tick<tn.maxTick){
++   tn.tick++; tn.t=0;
++   const pl=playerRect();
++   if(rectsOverlap(pl,{x:tn.x-tn.r,y:tn.y-tn.r,w:tn.r*2,h:tn.r*2})){
++    hurtPlayer(true); hurtPlayer(true);    // 每段 2 点
++    addParticles(player.worldX+16,player.worldY+27,14,'#ff8b3d',100,300);
++   }
++  }
++  if(tn.life<=0)G.irisTornado=null;
++ }
++
++ // —— 攻击节奏：阶段一单魔女出招；阶段二三魔女各自独立出招（不同技能） ——
++ G.irisCd=G.irisCd||{};
++ if(ph===1){
++  b.attackTimer-=dt;
++  if(b.attackTimer<=0&&b.safeGap<=0){
++   bossAttack(b.x+b.w/2,b.y+b.h*0.6);
++   b.attackTimer=(2.4+Math.random()*0.9);
++  }
++ }else if(ph===2&&b.minis&&b.minis.length){
++  for(const m of b.minis){
++   if(m.dead)continue;
++   m.atkT-=dt;
++   if(m.atkT<=0&&b.safeGap<=0&&G.bullets.length<42){
++    const pool=m.skills.filter(s=>!(G.irisCd[s]>G.t));
++    const list=pool.length?pool:m.skills;
++    const mode=list[Math.floor(Math.random()*list.length)];
++    G.irisCd[mode]=G.t+(WAVE_CD[mode]||3);
++    irisSkill(b,mode,m.x+m.w/2,m.y+m.h*0.6,1);
++    m.atkT=(2.5+Math.random()*1.0);
++   }
++  }
++ }
++}
++
++// ==================== 伊莉丝：三魔女绘制（二阶段）====================
++function drawIrisMinis(b){
++ const t=G.t, c=b.colors;
++ for(const m of b.minis){
++  if(m.dead)continue;
++  const mx=Math.round(m.x-G.camX), my=Math.round(m.y+G.camY);
++  const flash=m.hitFlash>0&&Math.floor(m.hitFlash*40)%2===0;
++  const A=flash?0.6:1;
++  const w=m.w,h=m.h, tint=m.tint||'#c8b8f0';
++  ctx.save();
++  ctx.translate(mx,my);
++  ctx.globalAlpha=A;
++  // 悬浮镜环
++  ctx.save(); ctx.translate(w/2,h*0.34); ctx.rotate(t*0.4+m.seed);
++  ctx.globalAlpha=A*0.5; ctx.strokeStyle=tint; ctx.lineWidth=2;
++  for(let k=0;k<3;k++){const a0=k*Math.PI*2/3+0.1,a1=(k+1)*Math.PI*2/3-0.1;ctx.beginPath();ctx.arc(0,0,w*0.42,a0,a1);ctx.stroke();}
++  ctx.restore();
++  // 裙摆（碎镜）
++  ctx.fillStyle=c.shadow; ctx.beginPath();
++  ctx.moveTo(w*0.30,h*0.55); ctx.lineTo(w*0.12,h); ctx.lineTo(w*0.42,h*0.88);
++  ctx.lineTo(w*0.50,h); ctx.lineTo(w*0.58,h*0.88); ctx.lineTo(w*0.88,h); ctx.lineTo(w*0.70,h*0.55);
++  ctx.closePath(); ctx.fill();
++  // 躯干
++  ctx.fillStyle=c.body; ctx.fillRect(w*0.34,h*0.27,w*0.32,h*0.30);
++  ctx.fillStyle=c.bodyLt; ctx.fillRect(w*0.37,h*0.30,w*0.26,h*0.24);
++  // 胸口镜芯（脉动）
++  ctx.globalAlpha=A*(0.6+0.4*Math.sin(t*3.2+m.seed));
++  const cg=ctx.createRadialGradient(w/2,h*0.36,1,w/2,h*0.36,w*0.12);
++  cg.addColorStop(0,'#ffffff'); cg.addColorStop(1,'rgba(200,184,240,0)');
++  ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(w/2,h*0.36,w*0.12,0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=A;
++  // 头（面镜）
++  ctx.fillStyle=c.shadow; ctx.fillRect(w*0.34,h*0.05,w*0.32,h*0.24);
++  const fg=ctx.createLinearGradient(w*0.34,h*0.05,w*0.66,h*0.29);
++  fg.addColorStop(0,'#ffffff'); fg.addColorStop(0.5,tint); fg.addColorStop(1,'#8a7ab8');
++  ctx.fillStyle=fg; ctx.fillRect(w*0.36,h*0.07,w*0.28,h*0.20);
++  // 眼（发光缝隙）
++  const eg=0.6+0.4*Math.sin(t*4+m.seed);
++  ctx.globalAlpha=A*eg; ctx.fillStyle=c.eye;
++  ctx.fillRect(w*0.40,h*0.14,w*0.08,h*0.05); ctx.fillRect(w*0.54,h*0.14,w*0.08,h*0.05);
++  ctx.globalAlpha=A;
++  // 头冠
++  ctx.fillStyle=c.gold; ctx.beginPath(); ctx.moveTo(w/2,0); ctx.lineTo(w*0.58,h*0.08); ctx.lineTo(w*0.42,h*0.08); ctx.closePath(); ctx.fill();
++  // 手持镜刃
++  ctx.save(); ctx.translate(w*0.82,h*0.42); ctx.rotate(-0.35);
++  ctx.fillStyle='#e8dcff'; ctx.beginPath(); ctx.moveTo(0,-h*0.22); ctx.lineTo(w*0.06,0); ctx.lineTo(0,h*0.16); ctx.lineTo(-w*0.06,0); ctx.closePath(); ctx.fill();
++  ctx.restore();
++  ctx.globalAlpha=1;
++  ctx.restore();
++ }
++}
++
++// ==================== 伊莉丝：额外绘制 ====================
++function drawIrisFx(){
++ const t=G.t;
++ // 镜面
++ for(const mr of G.irisMirrors){
++  const x=mr.x-G.camX, y=mr.y;
++  ctx.save();
++  ctx.globalAlpha=0.75;
++  ctx.fillStyle='#150e2c'; ctx.fillRect(x-4,y-4,mr.w+8,mr.h+8);
++  const mg=ctx.createLinearGradient(x,y,x+mr.w,y+mr.h);
++  mg.addColorStop(0,'#8a7ab8'); mg.addColorStop(0.45,'#ffffff'); mg.addColorStop(1,'#6a5aa0');
++  ctx.fillStyle=mg; ctx.fillRect(x,y,mr.w,mr.h);
++  ctx.globalAlpha=0.30+0.20*Math.sin(t*5);
++  ctx.fillStyle='#ffffff';
++  ctx.beginPath(); ctx.moveTo(x+6,y+mr.h*0.2); ctx.lineTo(x+mr.w*0.7,y+mr.h*0.1);
++  ctx.lineTo(x+mr.w*0.55,y+mr.h*0.35); ctx.closePath(); ctx.fill();
++  ctx.globalAlpha=1;
++  ctx.strokeStyle='#e0c8ff'; ctx.lineWidth=3; ctx.strokeRect(x-2,y-2,mr.w+4,mr.h+4);
++  ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center';
++  ctx.fillText('镜 面',x+mr.w/2,y+mr.h+16);
++  ctx.restore();
++ }
++ // 镜像分身（真身眼睛闪烁 = 0.5 秒亮一次）
++ for(const cp of G.irisClones){
++  if(cp.dead)continue;
++  const x=cp.x-G.camX, y=cp.y+G.camY;
++  ctx.save();
++  ctx.globalAlpha=0.9;
++  ctx.fillStyle='#3a2a66'; ctx.fillRect(x,y,cp.w,cp.h);
++  ctx.fillStyle='#241a48'; ctx.fillRect(x+6,y+10,cp.w-12,cp.h-20);
++  ctx.fillStyle='#c8b8f0'; ctx.fillRect(x+4,y+14,cp.w-8,14);
++  const on=cp.real?(Math.floor(cp.blink/0.5)%2===0):false;
++  ctx.globalAlpha=on?1:0.22;
++  ctx.fillStyle=cp.real?'#bffcff':'#6a5aa0';
++  ctx.fillRect(x+10,y+38,12,7); ctx.fillRect(x+cp.w-22,y+38,12,7);
++  if(on){
++   ctx.globalAlpha=0.35; ctx.fillStyle='#ffffff';
++   ctx.beginPath(); ctx.arc(x+cp.w/2,y+42,22,0,Math.PI*2); ctx.fill();
++  }
++  ctx.globalAlpha=1;
++  ctx.restore();
++ }
++ // 镜像玩家（交换用）
++ for(const im of G.irisSwapImg){
++  const x=im.x-G.camX;
++  const y=((im.side===1)?(G.ropeY-player.h):G.ropeY)+G.camY;
++  ctx.save();
++  ctx.globalAlpha=0.45+0.25*Math.sin(t*7);
++  ctx.fillStyle='#bffcff'; ctx.fillRect(Math.round(x),Math.round(y),26,54);
++  ctx.globalAlpha=0.85;
++  ctx.fillStyle='#ffffff'; ctx.fillRect(Math.round(x+4),Math.round(y+8),18,6);
++  ctx.globalAlpha=0.55; ctx.fillStyle='#e0c8ff';
++  ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center';
++  ctx.fillText(im.t>0?im.t.toFixed(1):'!',x+13,y-6);
++  ctx.globalAlpha=1;
++  ctx.restore();
++ }
++ // 折射激光
++ for(const ls of G.irisLasers){
++  const x=ls.x-G.camX, y=ls.y+G.camY;
++  const a=Math.atan2(ls.vy,ls.vx);
++  ctx.save();
++  ctx.translate(x,y); ctx.rotate(a);
++  ctx.globalAlpha=0.35; ctx.strokeStyle='#7fd4ff'; ctx.lineWidth=14; ctx.lineCap='round';
++  ctx.beginPath(); ctx.moveTo(-ls.len,0); ctx.lineTo(0,0); ctx.stroke();
++  ctx.globalAlpha=1; ctx.strokeStyle='#ffffff'; ctx.lineWidth=5;
++  ctx.beginPath(); ctx.moveTo(-ls.len,0); ctx.lineTo(0,0); ctx.stroke();
++  ctx.strokeStyle='#bffcff'; ctx.lineWidth=2;
++  ctx.beginPath(); ctx.moveTo(-ls.len,0); ctx.lineTo(0,0); ctx.stroke();
++  ctx.restore();
++  ctx.globalAlpha=0.9; ctx.fillStyle='#eafcff';
++  ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2); ctx.fill();
++  ctx.globalAlpha=1;
++ }
++ // 复制技 · 火龙卷
++ if(G.irisTornado){
++  const tn=G.irisTornado, x=tn.x-G.camX, y=tn.y+G.camY;
++  ctx.save();
++  ctx.translate(x,y+tn.r);
++  for(let i=0;i<6;i++){
++   const yy=-i*26-(t*260)%26;
++   const w=tn.r*(1-i*0.11);
++   ctx.globalAlpha=0.30+0.25*Math.abs(Math.sin(t*9+i));
++   ctx.fillStyle=i%2?'#ff8b3d':'#ffd166';
++   ctx.beginPath(); ctx.ellipse(0,yy,w,w*0.32,0,0,Math.PI*2); ctx.fill();
++  }
++  ctx.globalAlpha=1;
++  ctx.restore();
++ }
++ // 万花筒：把画面切成 6 块（3×2 镜像拼贴）
++ if(G.irisKaleido>0){
++  const cv=ctx.canvas;
++  const tw=W/3, th=H/2;
++  for(let i=0;i<6;i++){
++   const gx=i%3, gy=(i/3)|0;
++   ctx.save();
++   ctx.beginPath(); ctx.rect(gx*tw,gy*th,tw,th); ctx.clip();
++   ctx.fillStyle='#0a0718'; ctx.fillRect(gx*tw,gy*th,tw,th);
++   ctx.translate(gx*tw+tw/2,gy*th+th/2);
++   ctx.rotate((i%2?1:-1)*(0.05+0.03*Math.sin(t*2+i)));
++   ctx.scale(0.34,0.34);
++   ctx.rotate(i*0.62);
++   ctx.drawImage(cv,-W/2,-H/2,W,H);
++   ctx.restore();
++   ctx.strokeStyle='rgba(224,200,255,0.8)'; ctx.lineWidth=2;
++   ctx.strokeRect(gx*tw+1,gy*th+1,tw-2,th-2);
++  }
++  ctx.textAlign='center';
++  ctx.fillStyle='#e0c8ff'; ctx.font='bold 16px "Courier New",monospace';
++  ctx.fillText('🌸 万花筒 '+G.irisKaleido.toFixed(1)+'s',W/2,H-16);
++ }
++}
++
++function bossArtPathos(b,bx,by,c,A){
++ const t=b.t||0, cx=bx+b.w/2, cy=by+b.h*0.5, S=(b.w||126)/126, pulse=0.5+0.5*Math.sin(t*2.2);
++ ctx.save(); ctx.globalAlpha=A; ctx.translate(cx,cy); ctx.scale(S,S);
++ // 腐化光环
++ let g=ctx.createRadialGradient(0,0,8,0,0,152);
++ g.addColorStop(0,'rgba(159,216,90,0.55)');g.addColorStop(0.5,'rgba(110,170,60,0.22)');g.addColorStop(1,'rgba(90,140,50,0)');
++ ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,152,0,Math.PI*2);ctx.fill();
++ // 腐化根须（下方缠绕上升 + 尖端孢子）
++ ctx.lineCap='round';
++ for(let i=0;i<8;i++){
++  const a=Math.PI*0.15+i*Math.PI*0.11+Math.sin(t*1.3+i)*0.08, len=78+Math.sin(t*1.8+i*1.3)*16;
++  ctx.strokeStyle=c.body;ctx.lineWidth=6+(i%3);
++  ctx.beginPath();ctx.moveTo(0,26);ctx.quadraticCurveTo(Math.cos(a)*44,Math.sin(a)*44+34,Math.cos(a)*len,Math.sin(a)*len+52);ctx.stroke();
++  ctx.fillStyle='rgba(180,255,120,'+(0.35+0.35*Math.sin(t*4+i))+')';
++  ctx.beginPath();ctx.arc(Math.cos(a)*len,Math.sin(a)*len+52,3.4,0,Math.PI*2);ctx.fill();
++ }
++ // 心脏主体（血肉渐变）
++ const hb=ctx.createLinearGradient(0,-58,0,44);hb.addColorStop(0,c.bodyLt);hb.addColorStop(0.55,c.body);hb.addColorStop(1,c.shadow);
++ ctx.fillStyle=hb;ctx.strokeStyle=c.shadow;ctx.lineWidth=5;
++ ctx.beginPath();ctx.moveTo(0,40);ctx.bezierCurveTo(-64,-6,-58,-56,0,-30);ctx.bezierCurveTo(58,-56,64,-6,0,40);ctx.closePath();ctx.fill();ctx.stroke();
++ // 发光腐化裂纹
++ ctx.strokeStyle='rgba(200,255,107,'+(0.45+0.55*pulse)+')';ctx.lineWidth=2.5;
++ ctx.beginPath();ctx.moveTo(-6,-26);ctx.lineTo(2,-10);ctx.lineTo(-8,4);ctx.lineTo(4,18);ctx.lineTo(-2,30);
++ ctx.moveTo(14,-20);ctx.lineTo(8,-6);ctx.lineTo(18,8);ctx.stroke();
++ // 中央腐化之眼
++ const cg=ctx.createRadialGradient(0,-2,2,0,-2,30);cg.addColorStop(0,'#eaffb0');cg.addColorStop(0.5,'#9fd85a');cg.addColorStop(1,'rgba(60,110,30,0)');
++ ctx.fillStyle=cg;ctx.beginPath();ctx.arc(0,-2,30,0,Math.PI*2);ctx.fill();
++ ctx.fillStyle='#12300a';ctx.beginPath();ctx.ellipse(0,-2,15,11,0,0,Math.PI*2);ctx.fill();
++ ctx.fillStyle=c.eye;ctx.beginPath();ctx.arc(Math.sin(t*0.8)*3,-2,5+Math.sin(t*6)*0.8,0,Math.PI*2);ctx.fill();
++ // 额外多眼（腐化）
++ for(let i=0;i<5;i++){const a=Math.PI*(0.15+i*0.19),r=44+(i%2)*8,ex=Math.cos(a)*r,ey=Math.sin(a)*r-14;
++  const bl=Math.max(0.15,Math.abs(Math.sin(t*1.6+i*1.1)));
++  ctx.save();ctx.translate(ex,ey);ctx.fillStyle=c.shadow;ctx.beginPath();ctx.ellipse(0,0,7,7*bl,0,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle=c.eye;ctx.beginPath();ctx.arc(Math.sin(t*2+i)*1.5,0,2.6*bl,0,Math.PI*2);ctx.fill();ctx.restore(); }
++ // 顶部尖刺
++ ctx.fillStyle=c.shadow;
++ for(let i=0;i<5;i++){const xx=-40+i*20,hh=16+(i===2?14:0);ctx.beginPath();ctx.moveTo(xx-6,-34);ctx.lineTo(xx,-34-hh);ctx.lineTo(xx+6,-34);ctx.closePath();ctx.fill();}
++ // 滴落腐化黏液
++ for(let i=0;i<4;i++){const dx=-30+i*20,ph=(t*1.2+i*0.7)%1;ctx.fillStyle='rgba(159,216,90,'+(0.75*(1-ph))+')';ctx.beginPath();ctx.arc(dx,42+ph*34,3.6-ph*1.6,0,Math.PI*2);ctx.fill();}
++ ctx.restore();
++}
++
+ // ==================== BOSS 系统 ====================
+ function startBoss(){
+@@ -5721,7 +7679,8 @@ function startBoss(){
+  G.bossTriggered=true;
+  G.obstacles=[];
+- // ===== 隐藏BOSS 镇狱幽魇：绳上决战，绳子不断 =====
++ // ===== 隐藏 BOSS（每章主线 BOSS 之后）：同样采用绳索战，绳子不断 =====
++ const HID=hiddenBossDef(G.stageConfig.bossKind);
+  const isZhenyu=(G.stageConfig.bossKind==='zhenyu');
+- if(isZhenyu){
++ if(isZhenyu||HID){
+   G.ropeMode=true;G.ropeY=ROPE_Y;G.ropeSolid=true;
+   player.worldY=G.ropeY-PLAYER_H;player.ropeSide=1;player.onGround=true;
+@@ -5731,10 +7690,17 @@ function startBoss(){
+  G.crustPhase='off';G.crustY=0;G.crustBoss=false;G.crustT=9999;
+  G.floorHoles=[];G.stunT=0;G.windPush=0;
+- if(!isZhenyu&&player.worldY+player.h!==GROUND_Y){
++ if(!isZhenyu&&!HID&&player.worldY+player.h!==GROUND_Y){
+   if(player.sliding){player.sliding=false;player.h=PLAYER_H;}
+   player.worldY=GROUND_Y-player.h;player.vy=0;player.onGround=true;player.jumps=0;
+  }
++ // 隐藏 BOSS 关前有一段浮板跑酷，进战后必须退出浮空模式 + 清掉平台（否则残留浮岛会画在战场里）
++ if(HID){ G.floatMode=false;G.verticalMode=false;G.platforms=[]; }
++ // 开场 1.5 秒无敌：避免进场瞬间被残留弹幕/地形误伤
++ player.invuln=Math.max(player.invuln,1.5);
+  G.camX=player.worldX-220;
+  G.camY=0;
++ // BOSS 战镜头锚点：从这一刻起 camX/camY 固定，背景静止，BOSS 不会被引出画面
++ G.bossCamX=G.camX;
++ G.arenaOutT=0;
+  // ===== 跑图结束·战前补给：恢复血量上限一半的血 =====
+  if(player.hp<player.maxHp){
+@@ -5747,8 +7713,11 @@ function startBoss(){
+   }
+  }
+- G.bullets=[];
++  G.bullets=[];
+  G.balls=[];
+  G.shurikens=[];
+  G.timers=[];
++ G.pathosPlants=[];G.bugSwarm=[];G.corruptGround=[];
++ G.corruptStacks=0;G.corruptHits=0;G.corruptStackT=[];G.parasiteT=0;G.sporeT=0;G.pathosSymbio=0;G.rootT=0;
++ G.ctrlLock={jump:0,left:0,right:0,down:0};G.bugDmgAcc=0;
+  G.bossStartTime=G.t;
+  G.boss={
+@@ -5773,5 +7742,6 @@ function startBoss(){
+   name:ch.bossName,
+   colors:ch.bossColors,
+-  kind:isZhenyu?'zhenyu':(G.stageConfig.bossKind==='anubis'?'anubis':'normal'),
++  kind:isZhenyu?'zhenyu':(G.stageConfig.bossKind==='anubis'?'anubis':
++        (HID?HID.key:'normal')),
+   phase:1,
+   cannons:[],orbs:[],
+@@ -5785,4 +7755,21 @@ function startBoss(){
+   G.boss.colors={body:'#0d3b1e',bodyLt:'#1f6b3a',shadow:'#07210f',gold:'#39ff88',eye:'#aaffcc'};
+   G.boss.name='镇狱幽魇';
++ } else if(HID){
++  // 隐藏 BOSS：绳索战，体型略小，居中偏右站位
++  G.boss.w=HID.w; G.boss.h=HID.h;
++  G.boss.x=G.camX+W*0.62-HID.w/2; G.boss.y=G.ropeY-HID.h-70;
++  G.boss.homeX=G.boss.x;
++  G.boss.colors=HID.colors;
++  G.boss.name=HID.name;
++  G.boss.attacks=HID.attacks;
++  G.boss.chapterId=ch.id;
++  G.boss.chronosPhases=HID.phases;
++  G.boss.irisPhases=HID.phases;
++  G.boss.pathosPhases=HID.phases;
++  G.boss.invulnT=0; G.boss.recent=[]; G.boss.minis=[]; G.boss.copyQ=[];
++  G.boss.totalHp=HID.phases.reduce((a,b)=>a+b,0);
++  G.boss.maxHp=HID.phases[0];
++  G.boss.hp=HID.phases[0];
++  G.boss.phase=1;
+  } else G.boss.homeX=G.camX+800;
+  // ===== 阿努比斯：480 血 = 一阶段 320 + 二阶段 160 =====
+@@ -5797,8 +7784,12 @@ function startBoss(){
+   G.anubisLaser=0;
+  }
+- G.banner='BOSS · '+(isZhenyu?'镇狱幽魇':ch.bossName);
++ G.banner='BOSS · '+(isZhenyu?'镇狱幽魇':(HID?('🔮 '+HID.name):ch.bossName));
+  G.bannerT=2.2;
+  G.shake=20;
+- if(!isZhenyu)G.platforms=[];
++ if(!isZhenyu&&!HID)G.platforms=[];
++ if(HID){
++  showMsg('🔮 隐藏 BOSS · '+HID.name+' · 总血 '+G.boss.totalHp+'（三阶段）',3.0);
++  showMsg('❤ 隐藏挑战补给：血量上限 +30，已回满',2.6);
++ }
+ }
+ 
+@@ -5819,5 +7810,15 @@ const WAVE_CD={
+  sandstormVeil:9.0, wormStrike:6.5, quicksandRise:11.0, invertLR:10.0,
+  puppetThrow:7.5, flipUD:12.0, beetleTide:10.5, pyramidWall:13.0,
+- lostStorm:11.5, sandCopies:14.0
++ lostStorm:11.5, sandCopies:14.0,
++ // 克罗诺斯（隐藏 BOSS · 时序暴徒）
++ cSlow:8.5, cRewind:8.0, cHaste:9.5, cLoop:8.0, cStop:10.0,
++ // 永恒时刻 60 秒固定 CD（不随阶段减半：一分钟最多来一次）
++ cShard:9.5, cHourglass:15.0, cBomb:7.5, cHands:11.0, cEternal:60.0,
++ // 伊莉丝（隐藏 BOSS · 镜之魔女）
++ iMirror:11.0, iClone:15.0, iInvert:13.0, iWalk:9.0, iLaser:9.0,
++ iShard:8.5, iSwap:14.0, iCopy:16.0, iKaleido:20.0, iBreak:22.0,
++   // 帕托斯（隐藏 BOSS · 腐化之心）
++  pInfection:9.0, pSymbio:14.0, pGround:10.0, pMutate:30.0, pSwarm:8.0,
++  pSplice:13.0, pSpore:10.0, pParasite:11.0, pArc:9.0, pRegrow:11.0
+ };
+ const WAVE_EXCL=[
+@@ -5845,6 +7846,14 @@ function screenWaveActive(){
+ }
+ 
++// BOSS 命中盒：伊莉丝分裂后每个镜像都可被命中（共享血量）
++function bossHitBoxes(){
++ const b=G.boss;
++ if(!b)return [];
++ if(b.minis&&b.minis.length)
++  return b.minis.filter(m=>!m.dead).map(m=>({x:m.x,y:m.y,w:m.w,h:m.h}));
++ return [{x:b.x,y:b.y,w:b.w||90,h:b.h||120}];
++}
+ // BOSS 攻击模式
+-function bossAttack(){
++function bossAttack(ox,oy){
+  const b=G.boss;
+  if(!b)return;
+@@ -5855,5 +7864,9 @@ function bossAttack(){
+  const blocked=screenWaveActive();
+  const modes=(b.attacks||['basic']).slice();
++ // 克罗诺斯：时间回溯权重 ×2（玩家反馈触发太少）
++ if(b.kind==='chronos'&&b.phase<3)modes.push('cRewind');
+  const ok=modes.filter(m=>{
++  if(b.kind==='iris'&&m==='iBreak')return false;   // iBreak 强制分裂 → 一阶段绝不能被它提前打进二阶段
++  if(b.kind==='iris'&&b.phase===2&&m==='iCopy')return false;
+   if((b.cd[m]||0)>now)return false;
+   if(blocked&&WAVE_SCREEN.indexOf(m)>=0)return false;
+@@ -5870,10 +7883,22 @@ function bossAttack(){
+  const mode=ok[Math.floor(Math.random()*ok.length)];
+  b.lastWave=mode;
+- b.cd[mode]=now+(WAVE_CD[mode]||3);
++ let cdv=(WAVE_CD[mode]||3);
++ // 克罗诺斯第二阶段：所有技能 CD 减半（永恒时刻除外，永远 60 秒一次）
++ if(b.kind==='chronos'&&b.phase>=2&&mode!=='cEternal')cdv*=0.75;
++ if(b.kind==='chronos'&&mode==='cRewind'&&b.phase>=3)cdv=12;
++  if(b.kind==='pathos'&&b.phase>=3&&mode!=='pRegrow')cdv*=0.75;
++  if(b.kind==='pathos'&&mode==='pRegrow'&&b.phase>=3)cdv=16;
++    b.cd[mode]=now+cdv;
+  b.attackGlow=0.5;
+  const prog=1-(b.hp/b.maxHp);
+  const mul=0.7+prog*1.1;
+- const bx=b.x+30;
+- const by=b.y+78;
++ const bx=(ox!=null?ox:b.x+30);
++ const by=(oy!=null?oy:b.y+78);
++
++ // ===== 隐藏 BOSS：走自己的技能组，不复用主线招式 =====
++ if(b.kind==='chronos'||b.kind==='iris'||b.kind==='pathos'){
++  hiddenBossSkill(b,mode,bx,by,mul);
++  return;
++ }
+ 
+  // ===== 兜底：追踪三连 =====
+@@ -6481,4 +8506,8 @@ function updateBoss(dt){
+  }else if(b.kind==='anubis'){
+   updateAnubis(b,dt);
++ }else if(b.kind==='chronos'){
++  updateChronos(b,dt);
++ }else if(b.kind==='iris'){
++  updateIris(b,dt);
+  }else{
+   b.attackTimer-=dt;
+@@ -6486,5 +8515,5 @@ function updateBoss(dt){
+    bossAttack();
+    const rage=1-(b.hp/b.maxHp)*0.4;
+-   b.attackTimer=(1.7+Math.random()*0.7)*rage;
++   b.attackTimer=(2.4+Math.random()*0.9)*rage;
+   }
+  }
+@@ -6735,4 +8764,16 @@ function updateBoss(dt){
+   }
+ 
++  // ===== 轻微追踪（时停弹幕等）：转向很慢，躲得掉，不会死咬 =====
++  if(bl.softHome){
++   const hdx=(player.worldX+PLAYER_W/2)-bl.x, hdy=(player.worldY+player.h/2)-bl.y;
++   const ca=Math.atan2(bl.vy,bl.vx), ta=Math.atan2(hdy,hdx);
++   let df=ta-ca;
++   while(df>Math.PI)df-=Math.PI*2;
++   while(df<-Math.PI)df+=Math.PI*2;
++   const sp=Math.hypot(bl.vx,bl.vy)||300;
++   const na=ca+Math.sign(df)*Math.min(Math.abs(df),bl.softHome*dt);
++   bl.vx=Math.cos(na)*sp; bl.vy=Math.sin(na)*sp;
++  }
++
+   bl.x+=bl.vx*dt;
+   bl.y+=bl.vy*dt;
+@@ -6766,6 +8807,9 @@ function updateBoss(dt){
+  for(let i=G.shurikens.length-1;i>=0;i--){
+   const s=G.shurikens[i];
+-  const tx=b.x+b.w/2;
+-  const ty=b.y+b.h/2;
++  let tx=b.x+b.w/2, ty=b.y+b.h/2;
++  if(b.kind==='iris'&&b.minis&&b.minis.length){
++   const alive=b.minis.filter(m=>!m.dead);
++   if(alive.length){ const m=alive[Math.floor(Math.random()*alive.length)]; tx=m.x+m.w/2; ty=m.y+m.h/2; }
++  }
+   const dx=tx-s.x;
+   const dy=ty-s.y;
+@@ -6775,5 +8819,8 @@ function updateBoss(dt){
+   s.y+=dy/d*sp*dt;
+   s.rot+=dt*28;
+-  if(s.x>b.x&&s.x<b.x+b.w&&s.y>b.y&&s.y<b.y+b.h){
++  const hb=bossHitBoxes();
++  const inBox=hb.some(function(r){return s.x>r.x&&s.x<r.x+r.w&&s.y>r.y&&s.y<r.y+r.h;});
++  if(inBox){
++   if(b.kind==='iris'&&b.minis)for(const m of b.minis){ if(!m.dead&&rectsOverlap({x:s.x-2,y:s.y-2,w:4,h:4},{x:m.x,y:m.y,w:m.w,h:m.h}))m.hitFlash=0.18; }
+    damageBoss(s.dmg);
+    G.shurikens.splice(i,1);
+@@ -6857,5 +8904,17 @@ function damageBoss(dmg){
+  const b=G.boss;
+  if(!b||b.hp<=0)return;
+- b.hp-=dmg+SHOP.bossDmg*2;   // 商店：对BOSS伤害 +2/级
++ if(b.intro>0)return;   // 入场动画期间无敌：避免被提前打死导致一阶段「打两下就没了」
++ if(b.invulnT>0){
++  addParticles(b.x+b.w/2,b.y+b.h/2,10,'#bffcff',60,240);
++  showMsg('🛡 雷盾！8 秒无敌',1.0);
++  return;
++ }
++ let d=dmg+SHOP.bossDmg*2;   // 商店：对BOSS伤害 +2/级
++ // 克罗诺斯三阶段：单次伤害硬上限 10 点（再高的招式也只能打 10）
++ if(b.kind==='chronos'&&b.phase>=3)d=Math.min(d,10);
++ if(b.kind==='iris'&&b.phase>=2)d=Math.min(d,20);
++ if(b.kind==='pathos'&&b.phase>=3)d=Math.min(d,10);
++ if(b.kind==='iris'&&b.phase===1)d*=0.7;
++    b.hp-=d;
+  b.hitFlash=0.18;
+  G.shake=10;
+@@ -6869,5 +8928,16 @@ function damageBoss(dmg){
+    return;
+   }
++  // ===== 隐藏 BOSS 克罗诺斯：400 / 250 / 150 三阶段，前两阶段打空只是换阶段 =====
++  if(b.kind==='chronos'&&b.phase<3){
++   chronosNextPhase(b,b.chronosPhases||[400,250,150]);
++   return;
++  }
++  if(b.kind==='pathos'&&b.phase<3){
++   pathosNextPhase(b,b.pathosPhases||[500,350,150]);
++   return;
++  }
+   b.dead=true;
++  // 伊莉丝：所有镜像一起碎
++  if(b.kind==='iris'){b.minis=[];G.irisClones=[];G.irisSwapImg=[];G.irisLasers=[];G.irisTornado=null;G.irisKaleido=0;G.irisMirror=0;G.irisMirrors=[];}
+   G.state='win';
+   // 清理阿努比斯遗留机关，避免通关画面里还有沙墙 / 紫台 / 分身
+@@ -8069,6 +10139,6 @@ function drawBoss(){
+  }
+ 
+- // 地面阴影（镇狱幽魇悬空，不画地面阴影）
+- if(b.kind!=='zhenyu'){
++ // 地面阴影（镇狱幽魇悬空不画；伊莉丝二阶段分裂为三个独立魔女，主体不画阴影）
++ if(b.kind!=='zhenyu'&&!(b.kind==='iris'&&b.phase>=2&&b.minis&&b.minis.length)){
+   ctx.fillStyle='rgba(0,0,0,0.5)';
+   ctx.beginPath();
+@@ -8077,12 +10147,40 @@ function drawBoss(){
+  }
+ 
+- // ===== 每个 BOSS 独立贴图：不再共用一个模子 =====
++ // ===== 待机动作：呼吸 + 三套循环动作（所有 BOSS 不再一动不动）=====
++ {
++  const cx=bx+b.w/2, cy=by+b.h;          // 以脚底中心为支点
++  const t=b.t||0;
++  const breath=Math.sin(t*1.8);
++  let dx=0,dy=0,rot=0,sx=1,sy=1;
++  const cyc=t%6.6;
++  if(cyc<1.1){                            // ① 抬手蓄势
++   const k=Math.sin((cyc/1.1)*Math.PI); dy=-7*k; rot=-0.06*k;
++  }else if(cyc>2.2&&cyc<3.1){             // ② 前倾威吓
++   const k=Math.sin(((cyc-2.2)/0.9)*Math.PI); dx=-9*k; rot=0.055*k;
++  }else if(cyc>4.4&&cyc<5.2){             // ③ 侧身转身
++   const k=Math.sin(((cyc-4.4)/0.8)*Math.PI); dx=7*k; sx=1-0.07*k;
++  }
++  sx*=1-breath*0.016; sy*=1+breath*0.024;   // 呼吸起伏
++  const hf=Math.min(1,(b.hitFlash||0)*4);
++  if(hf>0){ rot+=0.1*hf; dx+=6*hf; }        // ④ 受击后仰
++  ctx.save();
++  ctx.translate(Math.round(cx),Math.round(cy));
++  ctx.rotate(rot); ctx.scale(sx,sy);
++  ctx.translate(-Math.round(cx),-Math.round(cy));
++  ctx.translate(dx,dy);
++ }
+  const A=flash?0.55:1;
+  ctx.globalAlpha=A;
+  if(b.kind==='zhenyu')bossBodyZhenyu(b,bx,by,c,A);
++ else if(b.kind==='chronos')bossArtChronos(b,bx,by,c,A);
++ else if(b.kind==='iris'){ if(!(b.phase>=2&&b.minis&&b.minis.length))bossArtIris(b,bx,by,c,A); }
++ else if(b.kind==='pathos')bossArtPathos(b,bx,by,c,A);
+  else if(b.chapterId===0)bossArtTree(b,bx,by,c,A);
+  else if(b.chapterId===1)bossArtMolten(b,bx,by,c,A);
+  else if(b.chapterId===2)bossArtAnubis(b,bx,by,c,A);
+  else bossArtGeneral(b,bx,by,c,A);
++ ctx.restore();
++ // 伊莉丝二阶段：绘制三个独立魔女（替代主体）
++ if(b.kind==='iris'&&b.phase>=2&&b.minis&&b.minis.length){ drawIrisMinis(b); }
+ 
+  ctx.globalAlpha=1;
+@@ -8792,4 +10890,52 @@ function drawCoins(){
+ // ==================== UI 绘制 ====================
+ // ==================== UI 绘制 ====================
++function bossBarTheme(b){
++ const k=b&&b.kind, id=b?b.chapterId:0;
++ if(k==='pathos')return{c1:'#3f6b18',c2:'#c8ff6b',edge:'#9fd85a',trough:'#12210a',deco:'corrupt'};
++ if(k==='chronos')return{c1:'#2a2050',c2:'#7fe0ff',edge:'#7fe0ff',trough:'#0e0a1e',deco:'clock'};
++ if(k==='iris')   return{c1:'#3a2a66',c2:'#e0c8ff',edge:'#c8b6ff',trough:'#160f2a',deco:'mirror'};
++ if(k==='anubis') return{c1:'#3a2410',c2:'#ff8a3d',edge:'#ffd166',trough:'#1a0f06',deco:'sand'};
++ if(k==='zhenyu') return{c1:'#0d3b1e',c2:'#39ff88',edge:'#39ff88',trough:'#04160c',deco:'blade'};
++ if(id===1)       return{c1:'#5a1408',c2:'#ffb703',edge:'#ff8b3d',trough:'#220703',deco:'flame'};
++ if(id===0)       return{c1:'#1a3328',c2:'#7fff8b',edge:'#7fff8b',trough:'#08170f',deco:'vine'};
++ return             {c1:'#3d0a1c',c2:'#ffdd44',edge:'#ff2d55',trough:'#1a0410',deco:'blade'};
++}
++function bossBarDeco(th,b,bbx,bby,bw,bh){
++ const t=G.t, x0=bbx, x1=bbx+bw, yTop=bby-10, yBot=bby+bh+8;
++ ctx.save();
++ const deco=th.deco;
++ if(deco==='flame'){
++  for(let i=0;i<11;i++){const fx=x0+i*(bw/10), fh=11+Math.sin(t*7+i)*5+(i%2)*4;
++   const gr=ctx.createLinearGradient(fx,yBot+2,fx,yBot+2-fh);
++   gr.addColorStop(0,'rgba(255,60,0,0.85)');gr.addColorStop(1,'rgba(255,210,80,0)');
++   ctx.fillStyle=gr;ctx.beginPath();ctx.moveTo(fx-5,yBot+2);ctx.quadraticCurveTo(fx,yBot-fh,fx+5,yBot+2);ctx.closePath();ctx.fill();}
++ }else if(deco==='corrupt'){
++  for(let i=0;i<5;i++){const ex=x0+bw*(0.12+i*0.19), bl=Math.max(0.18,Math.abs(Math.sin(t*1.5+i*1.1))), ey=yBot+6+Math.sin(t*2+i)*2;
++   ctx.fillStyle='#12300a';ctx.beginPath();ctx.ellipse(ex,ey,9,9*bl,0,0,Math.PI*2);ctx.fill();
++   ctx.fillStyle='#c8ff6b';ctx.beginPath();ctx.arc(ex,ey,3.4*bl,0,Math.PI*2);ctx.fill();}
++  for(let i=0;i<4;i++){const dx=x0+bw*(0.2+i*0.2), ph=(t*1.1+i*0.5)%1;
++   ctx.fillStyle='rgba(159,216,90,'+(0.7*(1-ph))+')';ctx.beginPath();ctx.arc(dx,yBot+2+ph*12,2.6-ph*1.2,0,Math.PI*2);ctx.fill();}
++ }else if(deco==='clock'){
++  for(let i=0;i<24;i++){ctx.fillStyle='rgba(127,224,255,0.7)';ctx.fillRect(x0+i*(bw/23)-1,yBot+1,2,5);}
++  const cx=x1+16, cy=yTop+8;
++  ctx.strokeStyle='#7fe0ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,9,0,Math.PI*2);ctx.stroke();
++  const a=t*1.6;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*7,cy+Math.sin(a)*7);ctx.stroke();
++ }else if(deco==='mirror'){
++  for(let i=0;i<10;i++){const mx=x0+i*(bw/9), up=(i%2===0);
++   ctx.fillStyle=up?'rgba(200,182,255,0.75)':'rgba(120,90,200,0.75)';
++   ctx.beginPath();ctx.moveTo(mx-7,yBot+8);ctx.lineTo(mx,yBot-3);ctx.lineTo(mx+7,yBot+8);ctx.closePath();ctx.fill();}
++ }else if(deco==='sand'){
++  for(let i=0;i<14;i++){const sx=x0+((i*137+t*40)%bw);ctx.fillStyle='rgba(255,209,102,0.55)';ctx.beginPath();ctx.arc(sx,yBot+3+(i%3)*3,1.8,0,Math.PI*2);ctx.fill();}
++  ctx.fillStyle='#ffd166';ctx.beginPath();ctx.moveTo(x1+6,yTop+14);ctx.lineTo(x1+18,yTop+14);ctx.lineTo(x1+12,yTop+3);ctx.closePath();ctx.fill();
++ }else if(deco==='vine'){
++  ctx.strokeStyle='#7fff8b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x0,yBot+6);
++  for(let i=0;i<=8;i++){const lx=x0+i*(bw/8);ctx.lineTo(lx,yBot+6+Math.sin(i*1.2+t*2)*3);}ctx.stroke();
++  for(let i=0;i<8;i++){const lx=x0+12+i*(bw/7);ctx.fillStyle='rgba(127,255,139,0.8)';ctx.beginPath();ctx.ellipse(lx,yBot+4,5,2.6,Math.sin(t+i)*0.5,0,Math.PI*2);ctx.fill();}
++ }else{
++  const bl=(cx,dir)=>{ctx.strokeStyle='#ffdd44';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,yBot+14);ctx.lineTo(cx+dir*10,yTop-2);ctx.stroke();ctx.beginPath();ctx.moveTo(cx,yBot+14);ctx.lineTo(cx-dir*10,yTop-2);ctx.stroke();};
++  bl(x0-2,-1); bl(x1+2,1);
++ }
++ ctx.restore();
++}
+ function drawUI(){
+  const diff=DIFFS[G.difficulty];
+@@ -9101,48 +11247,32 @@ function drawUI(){
+  }
+ 
+- // ===== BOSS 血条（顶部居中：左边是玩家血条/大招，右边留出距离面板，互不重叠）=====
++ // ===== BOSS 血条（重绘：框外专属元素 + 按 BOSS 配色；分阶段只显示本阶段）=====
+  if(G.boss&&(G.state==='boss'||G.state==='win')){
+-  const bw=520;
+-  const bbx=360;
+-  const bby=22;
+-  // 底座
+-  ctx.fillStyle='rgba(0,0,0,0.72)';
++  const b=G.boss;
++  const bw=520, bbx=360, bby=22, bh=26;
++  const th=bossBarTheme(b);
++  bossBarDeco(th,b,bbx,bby,bw,bh);            // 框外专属元素
++  const twoPhase=(b.kind==='anubis'&&b.phase2Max>0);
++  const multi=(b.chronosPhases&&b.chronosPhases.length>1);
++  const phaseMax=b.maxHp||1;                  // 分阶段：只显示本阶段血条（整条占满）
++  const ratio=clamp(b.hp/phaseMax,0,1);
++  const hpW=bw*ratio;
++  ctx.fillStyle='rgba(0,0,0,0.75)';
+   ctx.fillRect(bbx-10,bby-10,bw+20,44);
+-  ctx.strokeStyle='#ff2d55';
+-  ctx.lineWidth=2;
+-  ctx.strokeRect(bbx-10,bby-10,bw+20,44);
+-  // 阶段分隔刻度（480 总血：320 / 160 两段）
+-  ctx.fillStyle='#2a0f1c';
+-  ctx.fillRect(bbx,bby,bw,26);
+-  const twoPhase=(G.boss.kind==='anubis'&&G.boss.phase2Max>0);
+-  const total=twoPhase?(G.boss.totalHp||G.boss.maxHp):G.boss.maxHp;
+-  const drawn=twoPhase?((G.boss.phase===2)?(total-G.boss.phase2Max)+G.boss.hp:G.boss.hp):G.boss.hp;
+-  const hpW=bw*clamp(drawn/total,0,1);
+-  const grad2=ctx.createLinearGradient(bbx,0,bbx+bw,0);
+-  grad2.addColorStop(0,'#ff2d55');
+-  grad2.addColorStop(0.5,'#ff9500');
+-  grad2.addColorStop(1,'#ffd166');
+-  ctx.fillStyle=grad2;
+-  ctx.fillRect(bbx,bby,hpW,26);
+-  // 第二段起点刻度线
+-  if(twoPhase){
+-   const segX=bbx+bw*clamp((total-G.boss.phase2Max)/total,0,1);
+-   ctx.fillStyle='rgba(255,255,255,0.55)';
+-   ctx.fillRect(segX,bby-4,2,34);
+-  }
+-  ctx.fillStyle='#ffd9e4';
++  ctx.fillStyle=th.trough;
++  ctx.fillRect(bbx,bby,bw,bh);
++  const g2=ctx.createLinearGradient(bbx,0,bbx+bw,0);
++  g2.addColorStop(0,th.c1);g2.addColorStop(1,th.c2);
++  ctx.fillStyle=g2;ctx.fillRect(bbx,bby,hpW,bh);
++  ctx.fillStyle='rgba(255,255,255,0.18)';ctx.fillRect(bbx,bby,hpW,8);
++  ctx.strokeStyle=th.edge;ctx.lineWidth=2;ctx.strokeRect(bbx-10,bby-10,bw+20,44);
++  ctx.fillStyle='#ffffff';
+   ctx.font='bold 15px "Courier New",monospace';
+-  ctx.textAlign='center';
+-  ctx.textBaseline='middle';
+-  ctx.fillText(
+-   (G.boss.name||'BOSS')+'   '+
+-   Math.ceil(G.boss.hp)+' / '+G.boss.maxHp+
+-   (twoPhase?('   第 '+(G.boss.phase===2?2:1)+' 阶段 · 总 '+total):''),
+-   W/2,bby+13
+-  );
+-  // 封禁提示
++  ctx.textAlign='center';ctx.textBaseline='middle';
++  const phaseTxt=twoPhase?('   第 '+(b.phase===2?2:1)+' / 2 阶段')
++               :(multi?('   第 '+b.phase+' / '+b.chronosPhases.length+' 阶段'):'');
++  ctx.fillText((b.name||'BOSS')+'   '+Math.ceil(b.hp)+' / '+phaseMax+phaseTxt, W/2, bby+13);
+   if(G.ultBanT>0||G.weaponBanT>0){
+-   ctx.fillStyle='#ff6b9d';
+-   ctx.font='bold 13px "Courier New",monospace';
++   ctx.fillStyle='#ff6b9d';ctx.font='bold 13px "Courier New",monospace';
+    ctx.fillText('🛑 大招/武器封禁 '+Math.ceil(Math.max(G.ultBanT,G.weaponBanT))+'s',W/2,bby+36);
+   }
+@@ -9248,5 +11378,5 @@ function drawWinOverlay(){
+  ctx.fillStyle=ch.accent;
+  ctx.font='bold 50px "Courier New",monospace';
+- ctx.fillText(isBossWin?('击 败 '+ch.bossName):'关 卡 通 过',W/2,70);
++ ctx.fillText(isBossWin?('击 败 '+(G.boss?G.boss.name:ch.bossName)):'关 卡 通 过',W/2,70);
+ 
+  if(isBossWin){
+@@ -9389,5 +11519,5 @@ function drawMenu(){
+  ctx.fillStyle='#8b6fe0';
+  ctx.font='bold 18px "Courier New",monospace';
+- ctx.fillText('机 制 试 炼 · PIXEL NINJA · v1.1',W/2,165+bob);
++ ctx.fillText('机 制 试 炼 · PIXEL NINJA · v1.2',W/2,165+bob);
+  ctx.fillStyle='#ffd166';
+  ctx.font='bold 18px "Courier New",monospace';
+@@ -9967,4 +12097,11 @@ function update(dt){
+  updatePlayer(dt);
+  updateObstacles(dt);
++ // ===== 全局状态计时（所有章节都要走，不能挂在沙漠关里）=====
++ // 沙幕盲区 / 上下颠倒
++ if(G.blindT>0)G.blindT=Math.max(0,G.blindT-dt);
++ if(G.flipUDT>0)G.flipUDT=Math.max(0,G.flipUDT-dt);
++ // BOSS 封禁：大招 / 武器（永恒时刻、沙葬等）
++ if(G.ultBanT>0)G.ultBanT=Math.max(0,G.ultBanT-dt);
++ if(G.weaponBanT>0)G.weaponBanT=Math.max(0,G.weaponBanT-dt);
+  updateCH3(dt);
+  updateParasiteSpawns(dt);
+@@ -9972,11 +12109,23 @@ function update(dt){
+  // ===== 相机：跑图 / BOSS / 死亡帧都要跟随，避免玩家掉出画面外 =====
+  if(!G.verticalMode){
+-  G.camX=player.worldX-220;
+-  if(G.floatMode){
+-   const tcy=clamp(H*0.5-player.worldY,0,420);
+-   G.camY+=(tcy-G.camY)*Math.min(1,dt*8);
+-   // 硬约束：玩家屏幕 Y 恒在 [60, H-70]，跳再高 / 掉再深都不会跑出画面
+-   G.camY=clamp(G.camY,60-player.worldY,H-70-player.worldY);
+-  }else G.camY=0;
++  // ===== BOSS 战：镜头锁定，背景完全静止（防止玩家一直跑把 BOSS 挤出画面）=====
++  if(G.state==='boss'&&G.bossCamX!=null){
++   G.camX=G.bossCamX;
++   G.camY=0;
++  }else{
++   G.camX=player.worldX-220;
++   if(G.floatMode){
++    // 浮板关：镜头「死区」跟随 —— 玩家屏幕 Y 落在舒适带内时镜头完全不动（不晕）
++    const sy=player.worldY+G.camY;
++    const DEAD_TOP=180, DEAD_BOT=H-250;
++    let tcy=G.camY;
++    if(sy<DEAD_TOP)      tcy=G.camY+(DEAD_TOP-sy);        // 玩家爬太高 → 镜头缓慢上移
++    else if(sy>DEAD_BOT) tcy=G.camY-(sy-DEAD_BOT);        // 玩家掉太低 → 镜头缓慢下移
++    tcy=clamp(tcy,-240,760);
++    G.camY+=(tcy-G.camY)*Math.min(1,dt*2.0);              // 慢速跟随（原 dt*8，太跟手会晕）
++    // 硬约束：玩家屏幕 Y 恒在 [60, H-70]，跳再高 / 掉再深都不会跑出画面
++    G.camY=clamp(G.camY,60-player.worldY,H-70-player.worldY);
++   }else G.camY=0;
++  }
+  }
+  if(G.state==='run'){ spawnCoinsRun(); updateCoins(dt); }
+@@ -10119,4 +12268,5 @@ function update(dt){
+  }else if(G.state==='boss'){
+   updateBoss(dt);
++  updatePathos(dt);
+   updateTornado(dt);
+  }
+@@ -10169,4 +12319,5 @@ function loadEndless(){
+  G.boss=null;
+  G.bossTriggered=false;
++ G.bossCamX=null;G.arenaOutT=0;
+  // ===== 第三章 · 沙漠状态重置（无尽沙漠主题复用）=====
+  G.sandTide={phase:'calm',t:3};
+@@ -10180,5 +12331,5 @@ function loadEndless(){
+  G.score=0;
+  G.echoPath=[];
+- G.invertCtrlT=0;
++ G.invertCtrlT=0;G.corruptStacks=0;G.corruptHits=0;G.corruptStackT=[];G.rootT=0;G.ctrlLock={jump:0,left:0,right:0,down:0};
+  G.gravityInvertT=0;
+  G.noJumpT=0;
+@@ -10261,6 +12412,7 @@ function updateSlashes(dt){
+    }
+   }
+-  if(G.boss&&!s.hitBoss&&rectsOverlap(box,{x:G.boss.x,y:G.boss.y,w:G.boss.w||90,h:G.boss.h||120})){
++  if(G.boss&&!s.hitBoss&&bossHitBoxes().some(function(r){return rectsOverlap(box,r);})){
+    s.hitBoss=true;
++   if(G.boss.kind==='iris'&&G.boss.minis)for(const m of G.boss.minis){ if(!m.dead&&rectsOverlap(box,{x:m.x,y:m.y,w:m.w,h:m.h}))m.hitFlash=0.18; }
+    damageBoss(SLASH_DMG);
+    addParticles(G.boss.x,G.boss.y+40,16,'#ffd166',60,280);
+@@ -10405,4 +12557,5 @@ function render(){
+   drawParticles();
+   drawCH3Overlays();
++  drawHiddenBossFx();
+   if(G.flipUDT>0)ctx.restore();      // 结束上下翻转（UI 正着画）
+   drawUI();

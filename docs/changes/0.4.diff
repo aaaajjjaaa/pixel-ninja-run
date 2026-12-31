@@ -1,0 +1,1767 @@
+diff --git a/0.3/game.html b/0.4/game.html
+--- a/0.3/game.html
++++ b/0.4/game.html
+@@ -11,5 +11,5 @@
+   #wrap{display:flex;align-items:center;justify-content:center;height:100%;}
+   canvas{image-rendering:pixelated;image-rendering:crisp-edges;
+-    box-shadow:0 0 60px rgba(140,90,255,.45);border-radius:4px;touch-action:none;}
++    box-shadow:0 0 60px rgba(140,90,255,.45);border-radius:4px;touch-action:none;cursor:pointer;}
+ 
+   #touch-controls{position:fixed;inset:0;pointer-events:none;z-index:100;display:none;}
+@@ -31,26 +31,57 @@
+   #btn-pause{top:12px;right:12px;width:48px;height:48px;font-size:16px;display:none;}
+ 
+-  /* ===== 自定义音乐 UI ===== */
+-  #music-ui{
+-    position:fixed;left:12px;top:12px;z-index:150;
+-    display:none;flex-direction:column;gap:6px;pointer-events:auto;
+-  }
+-  .music-btn{
++  #music-toggle{
++    position:fixed;top:12px;left:12px;z-index:150;
+     background:rgba(40,25,75,0.85);color:#e0d8ff;
+     padding:8px 14px;border:2px solid rgba(200,180,255,0.6);
+     border-radius:8px;font-family:"Courier New",monospace;font-size:13px;
+-    font-weight:bold;cursor:pointer;text-align:center;
+-    box-shadow:0 0 12px rgba(120,80,220,0.4);
+-    -webkit-user-select:none;user-select:none;
+-    transition:background 0.1s,border-color 0.1s;
++    font-weight:bold;cursor:pointer;box-shadow:0 0 12px rgba(120,80,220,0.4);
+   }
+-  .music-btn:hover,.music-btn:active{
++  #music-toggle:hover,#music-toggle:active{
+     background:rgba(140,90,220,0.85);border-color:#ffd166;
+   }
+-  .music-btn.small{
+-    font-size:11px;padding:5px 10px;font-weight:normal;
+-    background:rgba(20,12,40,0.85);color:#8b7fd4;border-color:rgba(120,90,200,0.4);
++  #music-panel{
++    position:fixed;top:52px;left:12px;z-index:151;
++    width:280px;max-height:70vh;overflow-y:auto;
++    background:rgba(15,10,30,0.96);border:2px solid rgba(160,120,255,0.6);
++    border-radius:10px;padding:10px;display:none;
++    box-shadow:0 0 24px rgba(120,80,220,0.5);
++  }
++  #music-panel.open{display:block;}
++  .music-title{
++    color:#ffd166;font-weight:bold;font-size:14px;
++    text-align:center;margin-bottom:8px;letter-spacing:1px;
++  }
++  .music-row{
++    display:flex;align-items:center;gap:6px;
++    background:rgba(40,25,75,0.5);
++    border-radius:6px;padding:5px 8px;margin-bottom:5px;
++    color:#c4b5ff;font-size:12px;
++  }
++  .music-row.playing{background:rgba(120,80,220,0.5);color:#ffd166;}
++  .music-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
++  .music-icon-btn{
++    background:rgba(140,90,220,0.7);color:#fff;border:none;
++    width:24px;height:24px;border-radius:5px;
++    font-family:inherit;font-size:12px;cursor:pointer;padding:0;
++  }
++  .music-icon-btn:hover{background:rgba(180,120,255,0.9);}
++  .music-icon-btn.danger{background:rgba(180,50,80,0.7);}
++  .music-icon-btn.danger:hover{background:rgba(220,60,100,0.9);}
++  .music-empty{
++    color:#5a4f8a;font-size:12px;text-align:center;
++    padding:12px 4px;font-style:italic;
++  }
++  .music-add-btn{
++    width:100%;background:rgba(60,40,120,0.85);color:#ffd166;
++    border:2px dashed rgba(180,140,255,0.5);
++    border-radius:8px;padding:8px;margin-top:6px;
++    font-family:inherit;font-size:12px;font-weight:bold;cursor:pointer;
++  }
++  .music-add-btn:hover{background:rgba(100,70,180,0.85);}
++  .music-hint{
++    font-size:10px;color:#5a4f8a;text-align:center;
++    margin-top:8px;line-height:1.4;
+   }
+-  #music-clear{background:rgba(90,20,40,0.85);border-color:rgba(255,110,140,0.6);color:#ffb0c0;}
+ </style>
+ </head>
+@@ -58,9 +89,11 @@
+ <div id="wrap"><canvas id="game"></canvas></div>
+ 
+-<div id="music-ui">
+-  <label class="music-btn" for="boss-music-input">🎵 自定义BOSS音乐</label>
+-  <input id="boss-music-input" type="file" accept="audio/*" style="display:none;">
+-  <div id="music-name" class="music-btn small">未选择</div>
+-  <div id="music-clear" class="music-btn small" style="display:none;">✖ 清除</div>
++<button id="music-toggle">🎵 音乐</button>
++<div id="music-panel">
++  <div class="music-title">音 乐 列 表</div>
++  <div id="music-list"></div>
++  <button class="music-add-btn" id="music-add-btn">＋ 添加音乐</button>
++  <input type="file" id="music-file-input" accept="audio/*" multiple style="display:none;">
++  <div class="music-hint">支持多选。音乐保存在浏览器中。<br>分享时把音频文件和 HTML 一起发过去即可。</div>
+ </div>
+ 
+@@ -84,9 +117,11 @@ const JUMP_V = [820, 720, 660];
+ const PLAYER_W = 32, PLAYER_H = 54, PLAYER_SLIDE_H = 26;
+ const MAX_JUMPS = 3;
+-const SLIDE_TIME = 1.8;
++const SLIDE_TIME = 1.5;
+ const INVULN_TIME = 0.7;
+ const PIT_SAFE_CHANCE = 0.45;
+-const RUN_LENGTH = 65000;
++const RUN_LENGTH_NORMAL = 45000;
++const RUN_LENGTH_EASY = 15000;
+ const BOSS_BASE_HP = 200;
++const BOSS_HP_EASY = 100;
+ 
+ const canvas = document.getElementById('game');
+@@ -104,12 +139,7 @@ resize();
+ 
+ // ============================ 音频系统 ============================
+-let actx = null, masterGain = null, musicGain = null;
+-let musicTimer = null, musicPlaying = false;
++let actx = null, masterGain = null;
+ let audioReady = false, muted = false;
+ 
+-// 自定义 BOSS 音乐
+-let customBossMusic = null;
+-let customMusicObjectURL = null;
+-
+ function ensureAudio() {
+   if (audioReady) { if (actx.state === 'suspended') actx.resume(); return; }
+@@ -121,7 +151,4 @@ function ensureAudio() {
+     masterGain.gain.value = muted ? 0 : 0.5;
+     masterGain.connect(actx.destination);
+-    musicGain = actx.createGain();
+-    musicGain.gain.value = 0.2;
+-    musicGain.connect(masterGain);
+     audioReady = true;
+     if (actx.state === 'suspended') actx.resume();
+@@ -177,5 +204,4 @@ const SFX = {
+   poison: () => playNoise(0.25, 500, 0.1, 1.2),
+ };
+-
+ function playWinJingle() {
+   if (!audioReady || muted) return;
+@@ -189,119 +215,163 @@ function playLoseJingle() {
+ }
+ 
+-const MUSIC_NOTES = [110, 130.8, 155.6, 130.8, 110, 155.6, 185, 155.6,
+-                     146.8, 174.6, 220, 174.6, 146.8, 220, 246.9, 220];
+-let musicIdx = 0;
+-
+-function startBuiltinBossMusic() {
+-  if (!audioReady || musicPlaying) return;
+-  musicPlaying = true; musicIdx = 0;
+-  musicTimer = setInterval(() => {
+-    if (!audioReady || !musicPlaying || paused || muted) return;
+-    const t = actx.currentTime;
+-    const o = actx.createOscillator();
+-    const g = actx.createGain();
+-    o.type = 'triangle';
+-    o.frequency.value = MUSIC_NOTES[musicIdx % MUSIC_NOTES.length];
+-    g.gain.setValueAtTime(0.001, t);
+-    g.gain.linearRampToValueAtTime(0.1, t + 0.03);
+-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+-    o.connect(g); g.connect(musicGain);
+-    o.start(t); o.stop(t + 0.5);
+-    if (musicIdx % 4 === 0) {
+-      const o2 = actx.createOscillator();
+-      const g2 = actx.createGain();
+-      o2.type = 'square';
+-      o2.frequency.value = MUSIC_NOTES[musicIdx % MUSIC_NOTES.length] / 2;
+-      g2.gain.setValueAtTime(0.001, t);
+-      g2.gain.linearRampToValueAtTime(0.06, t + 0.02);
+-      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+-      o2.connect(g2); g2.connect(musicGain);
+-      o2.start(t); o2.stop(t + 0.48);
+-    }
+-    musicIdx++;
+-  }, 230);
+-}
++// ============================ 音乐库 ============================
++const MUSIC_DB_NAME = 'ninja_run_music_v1';
++const MUSIC_STORE = 'music';
++let musicDB = null;
++let musicList = [];
++let currentMusicId = null;
++let currentMusicAudio = null;
+ 
+-function startBossMusic() {
+-  // 优先使用自定义音乐
+-  if (customBossMusic) {
++function openMusicDB() {
++  return new Promise((resolve) => {
++    if (musicDB) return resolve(musicDB);
+     try {
+-      customBossMusic.currentTime = 0;
+-      customBossMusic.muted = muted;
+-      const p = customBossMusic.play();
+-      if (p && p.catch) p.catch(()=>{});
+-    } catch (e) {}
++      const req = indexedDB.open(MUSIC_DB_NAME, 1);
++      req.onupgradeneeded = e => {
++        const db = e.target.result;
++        if (!db.objectStoreNames.contains(MUSIC_STORE)) {
++          db.createObjectStore(MUSIC_STORE, { keyPath: 'id' });
++        }
++      };
++      req.onsuccess = e => { musicDB = e.target.result; resolve(musicDB); };
++      req.onerror = () => resolve(null);
++    } catch (e) { resolve(null); }
++  });
++}
++async function loadMusicLibrary() {
++  const db = await openMusicDB();
++  if (!db) return;
++  try {
++    const tx = db.transaction(MUSIC_STORE, 'readonly');
++    const req = tx.objectStore(MUSIC_STORE).getAll();
++    req.onsuccess = () => {
++      const items = req.result || [];
++      for (const item of items) {
++        const url = URL.createObjectURL(item.blob);
++        musicList.push({ id: item.id, name: item.name, blob: item.blob, url });
++      }
++      updateMusicListUI();
++    };
++  } catch (e) {}
++}
++async function saveMusicToLibrary(id, name, blob) {
++  const db = await openMusicDB();
++  if (!db) return false;
++  try {
++    const tx = db.transaction(MUSIC_STORE, 'readwrite');
++    tx.objectStore(MUSIC_STORE).put({ id, name, blob });
++    return true;
++  } catch (e) { return false; }
++}
++async function deleteMusicFromLibrary(id) {
++  const db = await openMusicDB();
++  if (!db) return false;
++  try {
++    const tx = db.transaction(MUSIC_STORE, 'readwrite');
++    tx.objectStore(MUSIC_STORE).delete(id);
++    return true;
++  } catch (e) { return false; }
++}
++function playGlobalMusic(id) {
++  const m = musicList.find(x => x.id === id);
++  if (!m) return;
++  stopGlobalMusic();
++  try {
++    currentMusicAudio = new Audio(m.url);
++    currentMusicAudio.loop = true;
++    currentMusicAudio.volume = 0.4;
++    currentMusicAudio.muted = muted;
++    const p = currentMusicAudio.play();
++    if (p && p.catch) p.catch(() => {});
++    currentMusicId = id;
++    updateMusicListUI();
++  } catch (e) {}
++}
++function stopGlobalMusic() {
++  if (currentMusicAudio) {
++    try { currentMusicAudio.pause(); currentMusicAudio.currentTime = 0; } catch (e) {}
++    currentMusicAudio = null;
++  }
++  currentMusicId = null;
++  updateMusicListUI();
++}
++function pauseGlobalMusic() {
++  if (currentMusicAudio) { try { currentMusicAudio.pause(); } catch(e){} }
++}
++function resumeGlobalMusic() {
++  if (currentMusicAudio) { try { currentMusicAudio.play().catch(()=>{}); } catch(e){} }
++}
++function updateMusicListUI() {
++  const list = document.getElementById('music-list');
++  if (!list) return;
++  list.innerHTML = '';
++  if (musicList.length === 0) {
++    const empty = document.createElement('div');
++    empty.className = 'music-empty';
++    empty.textContent = '还没有添加音乐';
++    list.appendChild(empty);
+     return;
+   }
+-  startBuiltinBossMusic();
+-}
+-
+-function stopBossMusic() {
+-  if (customBossMusic) {
+-    try { customBossMusic.pause(); customBossMusic.currentTime = 0; } catch(e) {}
++  for (const m of musicList) {
++    const row = document.createElement('div');
++    row.className = 'music-row';
++    if (m.id === currentMusicId) row.classList.add('playing');
++    const nameSpan = document.createElement('span');
++    nameSpan.className = 'music-name';
++    nameSpan.textContent = m.name.length > 20 ? m.name.slice(0, 18) + '…' : m.name;
++    nameSpan.title = m.name;
++    row.appendChild(nameSpan);
++    const playBtn = document.createElement('button');
++    playBtn.className = 'music-icon-btn';
++    playBtn.textContent = (m.id === currentMusicId) ? '❚❚' : '▶';
++    playBtn.onclick = (e) => {
++      e.stopPropagation();
++      if (m.id === currentMusicId) stopGlobalMusic();
++      else { ensureAudio(); playGlobalMusic(m.id); }
++    };
++    row.appendChild(playBtn);
++    const delBtn = document.createElement('button');
++    delBtn.className = 'music-icon-btn danger';
++    delBtn.textContent = '✖';
++    delBtn.onclick = async (e) => {
++      e.stopPropagation();
++      await deleteMusicFromLibrary(m.id);
++      if (currentMusicId === m.id) stopGlobalMusic();
++      const idx = musicList.findIndex(x => x.id === m.id);
++      if (idx >= 0) {
++        URL.revokeObjectURL(musicList[idx].url);
++        musicList.splice(idx, 1);
++      }
++      updateMusicListUI();
++    };
++    row.appendChild(delBtn);
++    list.appendChild(row);
+   }
+-  if (musicTimer) clearInterval(musicTimer);
+-  musicTimer = null; musicPlaying = false;
+ }
++const musicToggle = document.getElementById('music-toggle');
++const musicPanel = document.getElementById('music-panel');
++const musicAddBtn = document.getElementById('music-add-btn');
++const musicFileInput = document.getElementById('music-file-input');
+ 
+-// ---- 自定义音乐 UI ----
+-const musicUI = document.getElementById('music-ui');
+-const musicInput = document.getElementById('boss-music-input');
+-const musicName = document.getElementById('music-name');
+-const musicClear = document.getElementById('music-clear');
+-
+-function setCustomMusic(file) {
+-  if (!file) return;
+-  if (customBossMusic) {
+-    try { customBossMusic.pause(); } catch(e) {}
+-    customBossMusic = null;
+-  }
+-  if (customMusicObjectURL) {
+-    URL.revokeObjectURL(customMusicObjectURL);
+-    customMusicObjectURL = null;
+-  }
+-  try {
+-    customMusicObjectURL = URL.createObjectURL(file);
+-    customBossMusic = new Audio(customMusicObjectURL);
+-    customBossMusic.loop = true;
+-    customBossMusic.volume = 0.55;
+-    customBossMusic.muted = muted;
+-    customBossMusic.preload = 'auto';
+-    const display = file.name.length > 18 ? file.name.slice(0, 16) + '…' : file.name;
+-    musicName.textContent = '🎵 ' + display;
+-    musicName.style.color = '#ffd166';
+-    musicClear.style.display = 'block';
+-    showMsg('🎵 已加载 BOSS 音乐', 1.8);
+-  } catch (e) {
+-    showMsg('音乐加载失败', 1.6);
+-  }
+-}
+-
+-function clearCustomMusic() {
+-  if (customBossMusic) {
+-    try { customBossMusic.pause(); } catch(e) {}
+-    customBossMusic = null;
+-  }
+-  if (customMusicObjectURL) {
+-    URL.revokeObjectURL(customMusicObjectURL);
+-    customMusicObjectURL = null;
+-  }
+-  musicName.textContent = '未选择';
+-  musicName.style.color = '';
+-  musicClear.style.display = 'none';
+-  showMsg('已清除自定义音乐', 1.4);
+-}
+-
+-musicInput.addEventListener('change', (e) => {
+-  const file = e.target.files && e.target.files[0];
+-  if (file) {
+-    ensureAudio();
+-    setCustomMusic(file);
+-  }
+-  e.target.value = '';
++musicToggle.addEventListener('click', () => {
++  musicPanel.classList.toggle('open');
+ });
+-musicClear.addEventListener('click', () => {
++musicAddBtn.addEventListener('click', () => {
+   ensureAudio();
+-  clearCustomMusic();
++  musicFileInput.click();
++});
++musicFileInput.addEventListener('change', async (e) => {
++  const files = e.target.files;
++  if (!files || !files.length) return;
++  for (const f of files) {
++    const id = 'music_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
++    const ok = await saveMusicToLibrary(id, f.name, f);
++    if (ok) {
++      const url = URL.createObjectURL(f);
++      musicList.push({ id, name: f.name, blob: f, url });
++    }
++  }
++  updateMusicListUI();
++  e.target.value = '';
+ });
+ 
+@@ -321,9 +391,7 @@ let cheatBuffer = '';
+ let msg = '';
+ let msgT = 0;
+-const SAVE_KEY = 'ninja_run_save_v5';
+-const BOARD_KEY = 'ninja_run_board_v5';
+-const ENDLESS_KEY = 'ninja_run_endless_v5';
+-
+-const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
++const SAVE_KEY = 'ninja_run_save_v6';
++const BOARD_KEY = 'ninja_run_board_v6';
++const ENDLESS_KEY = 'ninja_run_endless_v6';
+ 
+ // ============================ 输入 ============================
+@@ -338,18 +406,15 @@ window.addEventListener('keydown', e => {
+   if (!keys[e.code]) justPressed[e.code] = true;
+   keys[e.code] = true;
+-
+   if (e.code === 'KeyM') {
+     muted = !muted;
+     if (masterGain) masterGain.gain.value = muted ? 0 : 0.5;
+-    if (customBossMusic) customBossMusic.muted = muted;
++    if (currentMusicAudio) currentMusicAudio.muted = muted;
+     showMsg(muted ? '🔇 已静音' : '🔊 音效开启', 1.2);
+     return;
+   }
+-
+   if (e.key && e.key.length === 1) {
+     cheatBuffer = (cheatBuffer + e.key.toLowerCase()).slice(-8);
+     if (cheatBuffer.endsWith('cheat')) {
+-      cheatMode = !cheatMode;
+-      cheatBuffer = '';
++      cheatMode = !cheatMode; cheatBuffer = '';
+       msg = cheatMode ? '★ 作弊模式：开启（无敌）' : '☆ 作弊模式：关闭';
+       msgT = 2.2;
+@@ -369,5 +434,6 @@ const btnRight = document.getElementById('btn-right');
+ const btnPause = document.getElementById('btn-pause');
+ 
+-if (isTouchDevice) touchCtl.classList.add('show');
++// 显示触摸按钮（无论是否有触摸，浏览器环境都可显示）
++touchCtl.classList.add('show');
+ 
+ function pressKey(code) { if (!keys[code]) justPressed[code] = true; keys[code] = true; }
+@@ -389,10 +455,4 @@ function bindBtn(el, code) {
+   el.addEventListener('pointercancel', up, {passive: false});
+   el.addEventListener('lostpointercapture', up, {passive: false});
+-  // 额外：手指滑出按钮范围也释放
+-  el.addEventListener('pointerleave', e => {
+-    if (e.buttons === 0) {
+-      releaseKey(code); el.classList.remove('active');
+-    }
+-  });
+ }
+ bindBtn(btnJump,  'Space');
+@@ -403,5 +463,4 @@ bindBtn(btnPause, 'Escape');
+ 
+ function updateTouchButtons() {
+-  if (!isTouchDevice) return;
+   const inGame = (G.state === 'run' || G.state === 'boss' || G.state === 'endless');
+   const showLR = (G.state === 'boss');
+@@ -413,46 +472,4 @@ function updateTouchButtons() {
+ }
+ 
+-// 音乐 UI 显示逻辑
+-function updateMusicUI() {
+-  const show = (G.state === 'menu' || G.state === 'difficulty' ||
+-                paused || G.state === 'dead' || G.state === 'win');
+-  musicUI.style.display = show ? 'flex' : 'none';
+-}
+-
+-canvas.addEventListener('pointerdown', e => {
+-  if (!isTouchDevice) return;
+-  ensureAudio();
+-  const rect = canvas.getBoundingClientRect();
+-  const x = ((e.clientX - rect.left) / rect.width)  * W;
+-  const y = ((e.clientY - rect.top)  / rect.height) * H;
+-
+-  if (G.state === 'menu') {
+-    const items = [{ y: 300 }, { y: 366 }, { y: 432 }];
+-    for (let i = 0; i < items.length; i++) {
+-      if (y > items[i].y - 26 && y < items[i].y + 26) {
+-        G.menuSel = i;
+-        activateMenu();
+-        return;
+-      }
+-    }
+-    return;
+-  }
+-  if (G.state === 'difficulty') {
+-    const startY = 160, itemH = 56, boxW = 620, boxX = (W - boxW) / 2;
+-    for (let i = 0; i < DIFFS.length; i++) {
+-      const yy = startY + i * itemH;
+-      if (x > boxX && x < boxX + boxW && y > yy - 24 && y < yy + 26) {
+-        G.diffSel = i; G.difficulty = i; reset('story'); return;
+-      }
+-    }
+-    if (y > H - 90) G.state = 'menu';
+-    return;
+-  }
+-  if (G.state === 'dead' || G.state === 'win') {
+-    if (G.endTimer > 1.0) { G.state = 'menu'; }
+-    return;
+-  }
+-}, {passive: false});
+-
+ // ============================ 工具 ============================
+ const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+@@ -461,9 +478,11 @@ function rectsOverlap(a,b){
+   return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+ }
+-function circleRectHit(c,r){
+-  const cx = clamp(c.x, r.x, r.x+r.w);
+-  const cy = clamp(c.y, r.y, r.y+r.h);
+-  const dx = c.x-cx, dy = c.y-cy;
+-  return dx*dx + dy*dy < c.r*c.r;
++function circleRectHit(c, r, scale) {
++  const s = (scale === undefined) ? 1 : scale;
++  const rr = c.r * s;
++  const cx = clamp(c.x, r.x, r.x + r.w);
++  const cy = clamp(c.y, r.y, r.y + r.h);
++  const dx = c.x - cx, dy = c.y - cy;
++  return dx*dx + dy*dy < rr*rr;
+ }
+ 
+@@ -521,7 +540,8 @@ const G = {
+   boss: null, shake: 0, bossTriggered: false, endTimer: 0,
+   banner: '', bannerT: 0, difficulty: 1, diffSel: 1, menuSel: 0,
++  confirmSel: 1, easyMode: false,
++  runLength: RUN_LENGTH_NORMAL, bossBaseHp: BOSS_BASE_HP,
+   score: 0, hpLost: 0, healTimer: 0,
+   bossStartTime: 0, bossTime: 0,
+-  deathCause: '',
+ };
+ 
+@@ -594,5 +614,13 @@ function reset(mode) {
+   G.banner = ''; G.bannerT = 0;
+   G.score = 0; G.hpLost = 0; G.healTimer = 15;
+-  G.bossStartTime = 0; G.bossTime = 0; G.deathCause = '';
++  G.bossStartTime = 0; G.bossTime = 0;
++
++  if (G.mode === 'story') {
++    G.runLength = G.easyMode ? RUN_LENGTH_EASY : RUN_LENGTH_NORMAL;
++    G.bossBaseHp = G.easyMode ? BOSS_HP_EASY : BOSS_BASE_HP;
++  } else {
++    G.runLength = RUN_LENGTH_NORMAL;
++    G.bossBaseHp = BOSS_BASE_HP;
++  }
+ 
+   player.worldX = 220; player.y = GROUND_Y - PLAYER_H; player.vy = 0;
+@@ -605,5 +633,4 @@ function reset(mode) {
+   G.camX = player.worldX - 220;
+   paused = false;
+-  stopBossMusic();
+ }
+ 
+@@ -617,4 +644,5 @@ function saveGame() {
+     boss: G.boss, bossTriggered: G.bossTriggered, difficulty: G.difficulty,
+     hpLost: G.hpLost, bossStartTime: G.bossStartTime,
++    easyMode: G.easyMode, runLength: G.runLength, bossBaseHp: G.bossBaseHp,
+     player: {
+       worldX: player.worldX, y: player.y, vy: player.vy, h: player.h,
+@@ -643,4 +671,7 @@ function loadGame() {
+     G.hpLost = d.hpLost || 0;
+     G.bossStartTime = d.bossStartTime || 0;
++    G.easyMode = !!d.easyMode;
++    G.runLength = d.runLength || RUN_LENGTH_NORMAL;
++    G.bossBaseHp = d.bossBaseHp || BOSS_BASE_HP;
+     G.particles = []; G.timers = []; G.shake = 0;
+     G.banner = ''; G.bannerT = 0; G.endTimer = 0;
+@@ -648,5 +679,4 @@ function loadGame() {
+     player.diving = false; player.prevDown = false;
+     paused = false;
+-    if (G.state === 'boss') startBossMusic();
+     showMsg('✔ 读取成功');
+   } catch (e) { showMsg('✘ 存档损坏'); }
+@@ -699,5 +729,4 @@ function updatePlayer(dt) {
+     p.vy = Math.max(p.vy, 1600); p.diving = true;
+     addParticles(p.worldX, p.y + p.h, 12, '#7fd4ff', 60, 220);
+-    playNoise(0.12, 700, 0.09);
+   }
+   if (downPressed && p.onGround && !p.sliding) startSlide();
+@@ -721,14 +750,11 @@ function updatePlayer(dt) {
+   }
+ 
+-  // ===== 滑铲时长处理（修复：不再依赖 downHeld，一定会自动结束） =====
++  // 滑铲：固定时长自动结束
+   if (p.sliding) {
+     p.slideTime -= dt;
+-    const blocked = standBlocked();
+-    if (blocked) {
+-      // 被障碍卡住：维持滑铲一小段时间
+-      p.slideTime = Math.max(p.slideTime, 0.15);
+-    } else if (p.slideTime <= 0) {
+-      // 时间到，自动结束（即使一直按着 ↓ 也结束）
++    if (p.slideTime <= 0) {
+       endSlide();
++    } else if (standBlocked()) {
++      p.slideTime = Math.max(p.slideTime, 0.1);
+     }
+   }
+@@ -782,7 +808,27 @@ function updatePlayer(dt) {
+ 
+ // ============================ 障碍生成 ============================
++function canPlaceObstacle(newObs) {
++  const minGap = 40;
++  for (const o of G.obstacles) {
++    if (o.type === 'pit' && newObs.type === 'pit') {
++      if (newObs.x < o.x + o.w + 120) return false;
++    }
++    if (newObs.x < o.x + (o.w || 0) + minGap &&
++        newObs.x + (newObs.w || 0) + minGap > o.x) {
++      const bothGround = ['spike','crate','bar','pit','target','starfruit','popper','fire'].includes(o.type) &&
++                         ['spike','crate','bar','pit','target','starfruit','popper','fire'].includes(newObs.type);
++      const bothAir = ['enemy','platform','boomerang','ceiling','poisoner','diver'].includes(o.type) &&
++                      ['enemy','platform','boomerang','ceiling','poisoner','diver'].includes(newObs.type);
++      if (bothGround || bothAir) return false;
++    }
++  }
++  return true;
++}
++
+ function spawnObstacles() {
+-  while (G.nextObsX < G.camX + W + 500) {
+-    const progress = Math.min(1, (G.mode === 'endless' ? G.t / 150 : G.distance / RUN_LENGTH));
++  let attempts = 0;
++  while (G.nextObsX < G.camX + W + 500 && attempts < 8) {
++    attempts++;
++    const progress = Math.min(1, (G.mode === 'endless' ? G.t / 180 : G.distance / G.runLength));
+     const diff = Math.min(1, G.distance / 6000);
+     let obs = null;
+@@ -793,8 +839,8 @@ function spawnObstacles() {
+ 
+     if (roll < 0.11) {
+-      const w = Math.min(360, 130 + Math.random() * (100 + diff * 220));
++      const w = Math.min(320, 120 + Math.random() * (100 + diff * 180));
+       obs = { type: 'pit', x: G.nextObsX, y: GROUND_Y, w, h: 200, hit: false };
+     } else if (roll < 0.19) {
+-      const w = 40 + Math.random() * 50;
++      const w = 40 + Math.random() * 40;
+       obs = { type: 'spike', x: G.nextObsX, y: GROUND_Y - 40, w, h: 40, hit: false };
+     } else if (roll < 0.26) {
+@@ -803,15 +849,15 @@ function spawnObstacles() {
+       obs = { type: 'bar', x: G.nextObsX, y: GROUND_Y - 210, w: 72, h: 170, hit: false };
+     } else if (roll < 0.41 && unlockHeavy) {
+-      const pw = 130 + Math.random() * 90;
+-      const py = GROUND_Y - 120 - Math.random() * 70;
++      const pw = 130 + Math.random() * 80;
++      const py = GROUND_Y - 120 - Math.random() * 60;
+       obs = { type: 'platform', x: G.nextObsX, y: py, w: pw, h: 18, hit: false };
+     } else if (roll < 0.49 && unlockHeavy) {
+-      const baseY = GROUND_Y - 110 - Math.random() * 130;
++      const baseY = GROUND_Y - 110 - Math.random() * 120;
+       obs = { type: 'enemy', x: G.nextObsX, y: baseY, w: 36, h: 36, hit: false,
+-        baseY, phase: Math.random() * Math.PI * 2, amp: 40 + Math.random() * 70,
+-        spd: 1.6 + Math.random() * 1.6 };
++        baseY, phase: Math.random() * Math.PI * 2, amp: 40 + Math.random() * 60,
++        spd: 1.6 + Math.random() * 1.4 };
+     } else if (roll < 0.56 && unlockHeavy) {
+-      obs = { type: 'runner', x: G.nextObsX + 260, y: GROUND_Y - 42,
+-        w: 42, h: 42, hit: false, runSpeed: 130 + diff * 140,
++      obs = { type: 'runner', x: G.nextObsX + 280, y: GROUND_Y - 42,
++        w: 42, h: 42, hit: false, runSpeed: 130 + diff * 130,
+         runPhase: 0, baseY: GROUND_Y - 42, hopT: Math.random() * 3 };
+     } else if (roll < 0.62 && unlockHeavy) {
+@@ -830,29 +876,31 @@ function spawnObstacles() {
+       const by = GROUND_Y - 100 - Math.random() * 60;
+       obs = { type: 'boomerang', x: G.nextObsX, y: by, w: 40, h: 40,
+-        hit: false, t: 0, vx: 320, returning: false, life: 4 };
++        hit: false, t: 0, vx: 300, returning: false, traveled: 0 };
+     } else if (roll < 0.92 && unlockLate) {
+       obs = { type: 'starfruit', x: G.nextObsX, y: GROUND_Y - 46, w: 52, h: 46,
+         hit: false, exploded: false, t: 0, shards: [] };
+     } else if (roll < 0.96 && unlockAdvanced) {
+-      obs = { type: 'diver', x: G.nextObsX + 500, y: -50, w: 42, h: 42,
+-        hit: false, vx: -160 - diff * 100, vy: 200, targetX: 0, diving: false,
+-        triggered: false };
++      obs = { type: 'diver', x: G.nextObsX + 700, y: -80, w: 42, h: 42,
++        hit: false, triggered: false, diving: false, grounded: false,
++        flightT: 0, flightDur: 0.85, startX: 0, startY: 0, targetX: 0, targetY: 0 };
+     } else if (unlockAdvanced) {
+       obs = { type: 'poisoner', x: G.nextObsX, y: GROUND_Y - 80, w: 52, h: 60,
+-        hit: false, t: 0, interval: 1.6, shots: [] };
++        hit: false, t: 0, interval: 1.7, shots: [] };
+     } else {
+       obs = { type: 'crate', x: G.nextObsX, y: GROUND_Y - 64, w: 52, h: 64, hit: false };
+     }
+ 
+-    if (obs) G.obstacles.push(obs);
+-
+-    const baseFac = 0.62 - progress * 0.36;
+-    const randFac = 0.36 - progress * 0.24;
+-    G.nextObsX += G.speed * baseFac + Math.random() * G.speed * randFac;
++    if (obs && canPlaceObstacle(obs)) {
++      G.obstacles.push(obs);
++      const baseFac = 0.68 - progress * 0.34;
++      const randFac = 0.38 - progress * 0.24;
++      G.nextObsX += G.speed * baseFac + Math.random() * G.speed * randFac;
++    } else {
++      G.nextObsX += 80 + Math.random() * 120;
++    }
+   }
+ }
+ 
+ function updateObstacles(dt) {
+-  const pr = playerRect();
+   for (const o of G.obstacles) {
+     if (o.type === 'enemy') {
+@@ -909,15 +957,15 @@ function updateObstacles(dt) {
+     } else if (o.type === 'boomerang') {
+       o.t += dt;
+-      o.life -= dt;
+       if (!o.returning) {
+         o.x += o.vx * dt;
+-        if (o.t > 1.0) { o.returning = true; SFX.boomerang(); }
++        o.traveled += o.vx * dt;
++        if (o.traveled > 380) {
++          o.returning = true;
++          SFX.boomerang();
++        }
+       } else {
+-        const dx = (player.worldX + 30) - o.x;
+-        const dy = (player.y + player.h / 2) - o.y;
+-        const d = Math.hypot(dx, dy) || 1;
+-        const sp = 480;
+-        o.x += dx / d * sp * dt;
+-        o.y += dy / d * sp * dt;
++        o.x -= o.vx * dt;
++        o.traveled -= o.vx * dt;
++        if (o.traveled <= 0) o.hit = true;
+       }
+     } else if (o.type === 'starfruit') {
+@@ -932,20 +980,27 @@ function updateObstacles(dt) {
+       }
+     } else if (o.type === 'diver') {
+-      if (!o.triggered && o.x - G.camX < 900) {
++      if (!o.triggered && o.x - G.camX < 700) {
+         o.triggered = true;
+-        o.targetX = player.worldX;
++        o.flightDur = 0.85;
++        o.targetX = player.worldX + (G.speed || 0) * o.flightDur * 0.7;
++        o.targetY = player.y + player.h / 2;
++        o.startX = o.x;
++        o.startY = o.y;
++        o.flightT = 0;
+         o.diving = true;
+       }
+       if (o.diving) {
+-        const dx = o.targetX - o.x;
+-        const dy = (player.y + player.h / 2) - o.y;
+-        const d = Math.hypot(dx, dy) || 1;
+-        const sp = 460;
+-        o.x += dx / d * sp * dt;
+-        o.y += dy / d * sp * dt;
+-        if (o.y > GROUND_Y - 30) {
+-          o.y = GROUND_Y - 30;
+-          o.x -= 200 * dt;
++        o.flightT += dt;
++        const t = Math.min(1, o.flightT / o.flightDur);
++        const e = t * t;
++        o.x = o.startX + (o.targetX - o.startX) * e;
++        o.y = o.startY + (o.targetY - o.startY) * e;
++        if (t >= 1) {
++          o.diving = false;
++          o.grounded = true;
+         }
++      } else if (o.grounded) {
++        o.x -= 260 * dt;
++        o.y = GROUND_Y - 30;
+       } else {
+         o.x -= 140 * dt;
+@@ -1054,5 +1109,5 @@ function checkObstacleCollisions() {
+       let hitS = false;
+       for (const s of o.shots) {
+-        if (circleRectHit({x: s.x, y: s.y, r: s.r}, pr)) {
++        if (circleRectHit({x: s.x, y: s.y, r: s.r}, pr, 0.65)) {
+           o.hit = true; hurtPlayer(); hitS = true; break;
+         }
+@@ -1090,5 +1145,4 @@ function hurtPlayer(force) {
+     G.endTimer = 0;
+     G.shake = 24;
+-    stopBossMusic();
+     playLoseJingle();
+     if (G.mode === 'endless') {
+@@ -1109,10 +1163,10 @@ function startBoss() {
+   G.bossStartTime = G.t;
+ 
+-  const hp = Math.round(BOSS_BASE_HP * diff.bossMul);
++  const hp = Math.round(G.bossBaseHp * diff.bossMul);
+ 
+   G.boss = {
+     x: G.camX + 1100, y: GROUND_Y - 190, w: 150, h: 190,
+     hp, maxHp: hp, intro: 1.1, t: 0,
+-    attackTimer: 2.2, pattern: 0, hitFlash: 0,
++    attackTimer: 2.4, pattern: 0, hitFlash: 0,
+     ballTimer: 1.2, dead: false, attackGlow: 0,
+   };
+@@ -1121,5 +1175,4 @@ function startBoss() {
+   G.bannerT = 2.0;
+   G.shake = 20;
+-  startBossMusic();
+ }
+ 
+@@ -1127,4 +1180,9 @@ function bossAttack() {
+   const b = G.boss;
+   if (!b) return;
++  if (G.bullets.length > 34) return;
++
++  const fightProgress = 1 - (b.hp / b.maxHp);
++  const bulletMul = 0.6 + fightProgress * 0.8;
++
+   const modes = ['aimed', 'fan', 'rain', 'missile', 'laser', 'sword', 'spread'];
+   const mode = modes[Math.floor(Math.random() * modes.length)];
+@@ -1133,5 +1191,6 @@ function bossAttack() {
+ 
+   if (mode === 'aimed') {
+-    for (let i = 0; i < 3; i++) {
++    const n = Math.round(3 * bulletMul);
++    for (let i = 0; i < n; i++) {
+       after(i * 0.16, () => {
+         if (!G.boss) return;
+@@ -1141,31 +1200,34 @@ function bossAttack() {
+         const sp = 420;
+         G.bullets.push({ type:'ball', x: bx, y: by, vx: dx/d*sp, vy: dy/d*sp,
+-          r: 9, life: 5, color: '#b06cff' });
++          r: 8, life: 5, color: '#b06cff' });
+       });
+     }
+   } else if (mode === 'fan') {
+-    for (let i = 0; i < 9; i++) {
+-      const ang = Math.PI - 0.62 + i * 0.155;
++    const n = Math.round(7 + bulletMul * 2);
++    for (let i = 0; i < n; i++) {
++      const ang = Math.PI - 0.62 + i * (1.24 / (n - 1));
+       const sp = 280;
+       G.bullets.push({ type:'ball', x: bx, y: by,
+-        vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp, r: 8, life: 5, color: '#ff6b9d' });
++        vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp, r: 7, life: 5, color: '#ff6b9d' });
+     }
+   } else if (mode === 'rain') {
+-    for (let i = 0; i < 9; i++) {
++    const n = Math.round(7 + bulletMul * 4);
++    for (let i = 0; i < n; i++) {
+       after(i * 0.11, () => {
+         if (!G.boss) return;
+         const x = G.camX + 80 + Math.random() * 740;
+         G.bullets.push({ type:'ball', x, y: -24, vx: 0, vy: 260,
+-          r: 8, life: 6, color: '#6bffb8' });
++          r: 7, life: 6, color: '#6bffb8' });
+       });
+     }
+   } else if (mode === 'missile') {
+     SFX.missile();
+-    for (let i = 0; i < 3; i++) {
+-      after(i * 0.28, () => {
++    const n = Math.round(2 + bulletMul * 1);
++    for (let i = 0; i < n; i++) {
++      after(i * 0.32, () => {
+         if (!G.boss) return;
+         G.bullets.push({
+           type:'missile', x: bx, y: by,
+-          vx: 160, vy: -70, r: 10, life: 6, color: '#ff8b3d', trail: 0,
++          vx: 160, vy: -70, r: 9, life: 5, color: '#ff8b3d', trail: 0,
+         });
+       });
+@@ -1173,13 +1235,21 @@ function bossAttack() {
+   } else if (mode === 'laser') {
+     SFX.laser();
+-    for (let i = 0; i < 2; i++) {
+-      after(i * 0.55, () => {
++    const tx = player.worldX;
++    G.bullets.push({ type: 'laser_warn', x: tx, y: 0, w: 30, h: GROUND_Y,
++      life: 0.9, maxLife: 0.9 });
++    after(0.9, () => {
++      if (!G.boss) return;
++      G.bullets.push({ type: 'laser_beam', x: tx, y: 0, w: 30, h: GROUND_Y,
++        life: 0.35, maxLife: 0.35 });
++    });
++    if (fightProgress > 0.4) {
++      after(0.35, () => {
+         if (!G.boss) return;
+-        const tx = i === 0 ? player.worldX : player.worldX + rand(-70, 70);
+-        G.bullets.push({ type: 'laser_warn', x: tx, y: 0, w: 30, h: GROUND_Y,
+-          life: 0.8, maxLife: 0.8 });
+-        after(0.8, () => {
++        const tx2 = player.worldX + (Math.random() < 0.5 ? 180 : -180);
++        G.bullets.push({ type: 'laser_warn', x: tx2, y: 0, w: 30, h: GROUND_Y,
++          life: 0.9, maxLife: 0.9 });
++        after(0.9, () => {
+           if (!G.boss) return;
+-          G.bullets.push({ type: 'laser_beam', x: tx, y: 0, w: 30, h: GROUND_Y,
++          G.bullets.push({ type: 'laser_beam', x: tx2, y: 0, w: 30, h: GROUND_Y,
+             life: 0.35, maxLife: 0.35 });
+         });
+@@ -1187,22 +1257,24 @@ function bossAttack() {
+     }
+   } else if (mode === 'sword') {
+-    for (let i = 0; i < 5; i++) {
+-      after(i * 0.14, () => {
++    const n = Math.round(3 + bulletMul * 2);
++    for (let i = 0; i < n; i++) {
++      after(i * 0.16, () => {
+         if (!G.boss) return;
+         const p = player;
+         const dx = p.worldX - bx, dy = (p.y + p.h/2) - by;
+         const sp = 560;
+-        const ang = Math.atan2(dy, dx) + rand(-0.16, 0.16);
++        const ang = Math.atan2(dy, dx) + rand(-0.14, 0.14);
+         G.bullets.push({ type:'sword', x: bx, y: by,
+           vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp,
+-          r: 16, life: 3.5, angle: ang, color: '#a8e6ff' });
++          r: 14, life: 3.5, angle: ang, color: '#a8e6ff' });
+       });
+     }
+   } else if (mode === 'spread') {
+-    for (let i = 0; i < 12; i++) {
+-      const ang = (i / 12) * Math.PI * 2 + G.t;
++    const n = Math.round(9 + bulletMul * 4);
++    for (let i = 0; i < n; i++) {
++      const ang = (i / n) * Math.PI * 2 + G.t;
+       const sp = 240;
+       G.bullets.push({ type:'ball', x: bx, y: by,
+-        vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp, r: 7, life: 5, color: '#c8ff6b' });
++        vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp, r: 6, life: 5, color: '#c8ff6b' });
+     }
+   }
+@@ -1212,5 +1284,5 @@ function spawnBall() {
+   const x = G.camX + 80 + Math.random() * 520;
+   const y = GROUND_Y - 45 - Math.random() * 150;
+-  G.balls.push({ x, y, r: 15, t: Math.random() * 6 });
++  G.balls.push({ x, y, r: 14, t: Math.random() * 6 });
+ }
+ function collectBall(ball) {
+@@ -1219,5 +1291,4 @@ function collectBall(ball) {
+   SFX.pickup();
+ }
+-
+ function damageBoss(dmg) {
+   const b = G.boss;
+@@ -1232,12 +1303,8 @@ function damageBoss(dmg) {
+     G.state = 'win'; G.endTimer = 0; G.shake = 28;
+     G.bossTime = G.t - G.bossStartTime;
+-    stopBossMusic();
+     playWinJingle();
+     const rating = rateBoss(G.bossTime, G.hpLost);
+     G.lastBoard = addToBoard({
+-      time: G.bossTime,
+-      hpLost: G.hpLost,
+-      rating: rating.r,
+-      date: Date.now(),
++      time: G.bossTime, hpLost: G.hpLost, rating: rating.r, date: Date.now(),
+     });
+     for (let i = 0; i < 6; i++) {
+@@ -1288,5 +1355,5 @@ function updateBossFight(dt) {
+     if (bl.type === 'laser_beam') {
+       bl.life -= dt;
+-      const rect = { x: bl.x - bl.w/2, y: 0, w: bl.w, h: GROUND_Y };
++      const rect = { x: bl.x - bl.w/2 + 4, y: 0, w: bl.w - 8, h: GROUND_Y };
+       if (rectsOverlap(pr, rect)) hurtPlayer();
+       if (bl.life <= 0) G.bullets.splice(i, 1);
+@@ -1301,8 +1368,8 @@ function updateBossFight(dt) {
+       while (diff > Math.PI) diff -= Math.PI * 2;
+       while (diff < -Math.PI) diff += Math.PI * 2;
+-      const maxTurn = 0.95 * dt;
++      const maxTurn = 0.85 * dt;
+       const newAng = curAng + Math.sign(diff) * Math.min(Math.abs(diff), maxTurn);
+       const curSp = Math.hypot(bl.vx, bl.vy) || 180;
+-      const newSp = Math.min(curSp + 180 * dt, 260);
++      const newSp = Math.min(curSp + 160 * dt, 240);
+       bl.vx = Math.cos(newAng) * newSp;
+       bl.vy = Math.sin(newAng) * newSp;
+@@ -1317,5 +1384,5 @@ function updateBossFight(dt) {
+     bl.y += bl.vy * dt;
+     bl.life -= dt;
+-    if (circleRectHit(bl, pr)) {
++    if (circleRectHit(bl, pr, 0.7)) {
+       hurtPlayer();
+       addParticles(bl.x, bl.y, 8, bl.color || '#fff', 30, 180);
+@@ -1332,5 +1399,5 @@ function updateBossFight(dt) {
+     const ball = G.balls[i];
+     ball.t += dt;
+-    if (circleRectHit(ball, pr)) { collectBall(ball); G.balls.splice(i, 1); }
++    if (circleRectHit(ball, pr, 1.0)) { collectBall(ball); G.balls.splice(i, 1); }
+   }
+ 
+@@ -1358,5 +1425,5 @@ function computeEndlessScore() {
+ function updateEndless(dt) {
+   G.distance = player.worldX - 220;
+-  G.speed = 340 + Math.min(260, G.distance * 0.005);
++  G.speed = 340 + Math.min(280, G.distance * 0.006);
+   G.camX = player.worldX - 220;
+   G.score = computeEndlessScore();
+@@ -1377,5 +1444,5 @@ function updateEndless(dt) {
+     const h = G.heals[i];
+     h.t += dt;
+-    if (circleRectHit(h, pr)) {
++    if (circleRectHit(h, pr, 1.0)) {
+       player.hp = Math.min(player.maxHp, player.hp + 2);
+       addParticles(h.x, h.y, 18, '#8bff9b', 60, 240);
+@@ -1403,12 +1470,6 @@ function update(dt) {
+   if (justPressed.Escape && (G.state === 'run' || G.state === 'boss' || G.state === 'endless')) {
+     paused = !paused;
+-    // 同步暂停自定义音乐
+-    if (customBossMusic) {
+-      if (paused) {
+-        try { customBossMusic.pause(); } catch(e) {}
+-      } else if (G.state === 'boss') {
+-        try { customBossMusic.play().catch(()=>{}); } catch(e) {}
+-      }
+-    }
++    if (paused) pauseGlobalMusic();
++    else resumeGlobalMusic();
+   }
+   if (paused) {
+@@ -1432,4 +1493,5 @@ function update(dt) {
+     return;
+   }
++
+   if (G.state === 'difficulty') {
+     if (justPressed.ArrowUp || justPressed.KeyW)
+@@ -1439,9 +1501,22 @@ function update(dt) {
+     if (justPressed.Space || justPressed.Enter) {
+       G.difficulty = G.diffSel;
+-      reset('story');
++      G.state = 'confirm_easy';
++      G.confirmSel = 1;
+     }
+     if (justPressed.Escape) G.state = 'menu';
+     return;
+   }
++
++  if (G.state === 'confirm_easy') {
++    if (justPressed.ArrowUp || justPressed.KeyW) G.confirmSel = (G.confirmSel + 1) % 2;
++    if (justPressed.ArrowDown || justPressed.KeyS) G.confirmSel = (G.confirmSel + 1) % 2;
++    if (justPressed.Space || justPressed.Enter) {
++      G.easyMode = (G.confirmSel === 0);
++      reset('story');
++    }
++    if (justPressed.Escape) G.state = 'difficulty';
++    return;
++  }
++
+   if (G.state === 'dead' || G.state === 'win') {
+     G.endTimer += dt;
+@@ -1462,5 +1537,5 @@ function update(dt) {
+     G.speed = 340 + Math.min(190, G.distance * 0.023);
+     G.camX = player.worldX - 220;
+-    if (G.distance > RUN_LENGTH && !G.bossTriggered) {
++    if (G.distance > G.runLength && !G.bossTriggered) {
+       startBoss();
+     } else {
+@@ -1484,9 +1559,66 @@ function update(dt) {
+ function activateMenu() {
+   ensureAudio();
+-  if (G.menuSel === 0) { G.state = 'difficulty'; G.diffSel = G.difficulty; }
+-  else if (G.menuSel === 1) { reset('endless'); }
+-  else if (G.menuSel === 2) { loadGame(); }
++  if (G.menuSel === 0) {
++    G.state = 'difficulty';
++    G.diffSel = G.difficulty;
++  } else if (G.menuSel === 1) {
++    G.easyMode = false;
++    reset('endless');
++  } else if (G.menuSel === 2) {
++    loadGame();
++  }
+ }
+ 
++// ============================ 画布点击处理（支持鼠标+触摸） ============================
++canvas.addEventListener('pointerdown', e => {
++  ensureAudio();
++  const rect = canvas.getBoundingClientRect();
++  const x = ((e.clientX - rect.left) / rect.width)  * W;
++  const y = ((e.clientY - rect.top)  / rect.height) * H;
++
++  // 主菜单：三个选项
++  if (G.state === 'menu') {
++    const items = [{ y: 300 }, { y: 366 }, { y: 432 }];
++    for (let i = 0; i < items.length; i++) {
++      if (y > items[i].y - 36 && y < items[i].y + 36) {
++        G.menuSel = i;
++        activateMenu();
++        return;
++      }
++    }
++    return;
++  }
++
++  // 难度选择
++  if (G.state === 'difficulty') {
++    const startY = 160, itemH = 56, boxW = 620, boxX = (W - boxW) / 2;
++    for (let i = 0; i < DIFFS.length; i++) {
++      const yy = startY + i * itemH;
++      if (x > boxX && x < boxX + boxW && y > yy - 28 && y < yy + 28) {
++        G.diffSel = i;
++        G.difficulty = i;
++        G.state = 'confirm_easy';
++        G.confirmSel = 1;
++        return;
++      }
++    }
++    if (y > H - 90) G.state = 'menu';
++    return;
++  }
++
++  // 是否降低难度
++  if (G.state === 'confirm_easy') {
++    if (y > 310 && y < 372) { G.easyMode = true;  reset('story'); return; }
++    if (y > 388 && y < 452) { G.easyMode = false; reset('story'); return; }
++    return;
++  }
++
++  // 死亡 / 通关：点击返回主菜单
++  if (G.state === 'dead' || G.state === 'win') {
++    if (G.endTimer > 1.0) G.state = 'menu';
++    return;
++  }
++}, {passive: false});
++
+ // ============================ 渲染：背景 ============================
+ function drawMountains(parallax, color, baseY, maxH) {
+@@ -1593,5 +1725,5 @@ function drawObstacles() {
+   for (const o of G.obstacles) {
+     const x = o.x - G.camX;
+-    if (x > W + 200 || x + o.w < -200) continue;
++    if (x > W + 200 || x + (o.w||0) < -200) continue;
+     if (o.type === 'pit') continue;
+ 
+@@ -1605,7 +1737,4 @@ function drawObstacles() {
+         ctx.fillRect(Math.round(x + (o.w - w)/2), Math.round(yy), Math.round(w), Math.ceil(hh));
+       }
+-      ctx.fillStyle = '#a8b3d6';
+-      ctx.fillRect(Math.round(x + o.w/2 - 3), Math.round(GROUND_Y - o.h), 6, 6);
+-
+     } else if (o.type === 'crate') {
+       ctx.fillStyle = '#3a2d55';
+@@ -1617,5 +1746,4 @@ function drawObstacles() {
+       ctx.fillStyle = '#7b5fc4';
+       ctx.fillRect(Math.round(x + 5), Math.round(o.y + 5), o.w - 10, 4);
+-
+     } else if (o.type === 'bar') {
+       ctx.fillStyle = '#2c2246';
+@@ -1625,9 +1753,6 @@ function drawObstacles() {
+       ctx.fillStyle = '#8b6fd4';
+       ctx.fillRect(Math.round(x), Math.round(o.y + o.h - 10), o.w, 10);
+-      ctx.fillStyle = '#c4a8ff';
+-      for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(x + 8 + i * 16), Math.round(o.y + o.h - 6), 8, 6);
+       ctx.fillStyle = '#1a1330';
+       ctx.fillRect(Math.round(x + o.w/2 - 5), 0, 10, Math.round(o.y));
+-
+     } else if (o.type === 'platform') {
+       ctx.fillStyle = '#3a2c5e';
+@@ -1637,8 +1762,4 @@ function drawObstacles() {
+       ctx.fillStyle = '#8b6fe0';
+       ctx.fillRect(Math.round(x + 4), Math.round(o.y + o.h - 3), o.w - 8, 3);
+-      ctx.fillStyle = '#2a1f4a';
+-      for (let i = 0; i < Math.floor(o.w / 20); i++)
+-        ctx.fillRect(Math.round(x + i * 20 + 4), Math.round(o.y + o.h), 12, 6);
+-
+     } else if (o.type === 'enemy') {
+       const ex = x + o.w/2;
+@@ -1662,14 +1783,7 @@ function drawObstacles() {
+       ctx.fillStyle = '#8c2540';
+       ctx.fillRect(Math.round(ex - 12), Math.round(ey - 10), 24, 8);
+-      const blink = Math.floor(G.t * 4 + o.phase) % 4 === 0;
+-      if (!blink) {
+-        ctx.fillStyle = '#ffe066';
+-        ctx.fillRect(Math.round(ex - 10), Math.round(ey - 2), 6, 6);
+-        ctx.fillRect(Math.round(ex + 4), Math.round(ey - 2), 6, 6);
+-        ctx.fillStyle = '#ff3355';
+-        ctx.fillRect(Math.round(ex - 8), Math.round(ey), 3, 3);
+-        ctx.fillRect(Math.round(ex + 6), Math.round(ey), 3, 3);
+-      }
+-
++      ctx.fillStyle = '#ffe066';
++      ctx.fillRect(Math.round(ex - 10), Math.round(ey - 2), 6, 6);
++      ctx.fillRect(Math.round(ex + 4), Math.round(ey - 2), 6, 6);
+     } else if (o.type === 'runner') {
+       const ex = x + o.w/2;
+@@ -1692,20 +1806,7 @@ function drawObstacles() {
+       ctx.fillStyle = '#6b0a20';
+       ctx.fillRect(Math.round(ex - 14), Math.round(ey - 8), 28, 20);
+-      ctx.fillStyle = '#8c1028';
+-      ctx.fillRect(Math.round(ex - 10), Math.round(ey - 4), 20, 6);
+-      ctx.fillStyle = '#ff8b3d';
+-      ctx.beginPath();
+-      ctx.moveTo(ex - 10, ey - 10); ctx.lineTo(ex - 14, ey - 22); ctx.lineTo(ex - 6, ey - 10);
+-      ctx.closePath(); ctx.fill();
+-      ctx.beginPath();
+-      ctx.moveTo(ex + 10, ey - 10); ctx.lineTo(ex + 14, ey - 22); ctx.lineTo(ex + 6, ey - 10);
+-      ctx.closePath(); ctx.fill();
+       ctx.fillStyle = '#ffdd33';
+       ctx.fillRect(Math.round(ex - 10), Math.round(ey - 4), 7, 5);
+       ctx.fillRect(Math.round(ex + 4), Math.round(ey - 4), 7, 5);
+-      ctx.fillStyle = '#ff2d2d';
+-      ctx.fillRect(Math.round(ex - 8), Math.round(ey - 2), 3, 2);
+-      ctx.fillRect(Math.round(ex + 6), Math.round(ey - 2), 3, 2);
+-
+     } else if (o.type === 'popper') {
+       const ex = x + o.w/2;
+@@ -1737,14 +1838,7 @@ function drawObstacles() {
+       ctx.moveTo(ex - 4, GROUND_Y - hh); ctx.lineTo(ex + 2, GROUND_Y - hh - 20); ctx.lineTo(ex + 8, GROUND_Y - hh);
+       ctx.closePath(); ctx.fill();
+-      ctx.beginPath();
+-      ctx.moveTo(ex + 10, GROUND_Y - hh); ctx.lineTo(ex + 16, GROUND_Y - hh - 16); ctx.lineTo(ex + 22, GROUND_Y - hh);
+-      ctx.closePath(); ctx.fill();
+       ctx.fillStyle = '#ffe066';
+       ctx.fillRect(Math.round(ex - 10), Math.round(GROUND_Y - hh + 16), 6, 6);
+       ctx.fillRect(Math.round(ex + 4), Math.round(GROUND_Y - hh + 16), 6, 6);
+-      ctx.fillStyle = '#ff2d2d';
+-      ctx.fillRect(Math.round(ex - 8), Math.round(GROUND_Y - hh + 18), 3, 3);
+-      ctx.fillRect(Math.round(ex + 6), Math.round(GROUND_Y - hh + 18), 3, 3);
+-
+     } else if (o.type === 'fire') {
+       const fx = x;
+@@ -1758,6 +1852,4 @@ function drawObstacles() {
+         ctx.fillStyle = '#ff6b3d';
+         ctx.fillRect(Math.round(fx + 4), GROUND_Y - 10, o.w - 8, 8);
+-        ctx.globalAlpha = 0.15 + pulse * 0.25;
+-        ctx.fillRect(Math.round(fx + 8), GROUND_Y - o.h, o.w - 16, o.h);
+         ctx.globalAlpha = 1;
+         ctx.fillStyle = '#ff6b3d';
+@@ -1772,6 +1864,5 @@ function drawObstacles() {
+           const w = (o.w - 14) * (1 - a * 0.55);
+           ctx.globalAlpha = 0.85 * (0.4 + a * 0.6);
+-          ctx.fillStyle = i < o.h * 0.4 ? '#fff2a8' :
+-                          i < o.h * 0.7 ? '#ffb03d' : '#ff4d2e';
++          ctx.fillStyle = i < o.h * 0.4 ? '#fff2a8' : (i < o.h * 0.7 ? '#ffb03d' : '#ff4d2e');
+           ctx.fillRect(Math.round(fx + o.w/2 - w/2 + wob),
+             Math.round(GROUND_Y - i - 10), Math.round(w), 12);
+@@ -1779,5 +1870,4 @@ function drawObstacles() {
+         ctx.globalAlpha = 1;
+       }
+-
+     } else if (o.type === 'ceiling') {
+       ctx.fillStyle = '#2c2246';
+@@ -1792,16 +1882,7 @@ function drawObstacles() {
+         ctx.fillStyle = '#a8b3d6';
+         ctx.beginPath();
+-        ctx.moveTo(s.x - 8, s.y);
+-        ctx.lineTo(s.x, s.y + 34);
+-        ctx.lineTo(s.x + 8, s.y);
+-        ctx.closePath(); ctx.fill();
+-        ctx.fillStyle = '#c8d8ff';
+-        ctx.beginPath();
+-        ctx.moveTo(s.x - 3, s.y);
+-        ctx.lineTo(s.x, s.y + 26);
+-        ctx.lineTo(s.x + 3, s.y);
++        ctx.moveTo(s.x - 8, s.y); ctx.lineTo(s.x, s.y + 34); ctx.lineTo(s.x + 8, s.y);
+         ctx.closePath(); ctx.fill();
+       }
+-
+     } else if (o.type === 'target') {
+       const cx = x + o.w / 2;
+@@ -1810,6 +1891,5 @@ function drawObstacles() {
+       ctx.fillStyle = '#5a4585';
+       ctx.fillRect(Math.round(x + 8), Math.round(GROUND_Y - 28), o.w - 16, 26);
+-      const rad = 22;
+-      const tcx = cx, tcy = o.y + 26;
++      const rad = 22, tcx = cx, tcy = o.y + 26;
+       ctx.fillStyle = '#8b6fe0';
+       ctx.beginPath(); ctx.arc(tcx, tcy, rad, 0, Math.PI*2); ctx.fill();
+@@ -1818,6 +1898,4 @@ function drawObstacles() {
+       ctx.fillStyle = '#ff3355';
+       ctx.beginPath(); ctx.arc(tcx, tcy, rad * 0.4, 0, Math.PI*2); ctx.fill();
+-      ctx.fillStyle = '#ffe066';
+-      ctx.beginPath(); ctx.arc(tcx, tcy, rad * 0.15, 0, Math.PI*2); ctx.fill();
+       for (const a of o.arrows) {
+         const ax = a.x - G.camX;
+@@ -1826,31 +1904,24 @@ function drawObstacles() {
+         ctx.fillStyle = '#c9a227';
+         ctx.beginPath();
+-        ctx.moveTo(ax + 8, a.y - 6);
+-        ctx.lineTo(ax + 22, a.y);
+-        ctx.lineTo(ax + 8, a.y + 6);
++        ctx.moveTo(ax + 8, a.y - 6); ctx.lineTo(ax + 22, a.y); ctx.lineTo(ax + 8, a.y + 6);
+         ctx.closePath(); ctx.fill();
+-        ctx.fillStyle = '#a8e6ff';
+-        ctx.fillRect(Math.round(ax - 26), Math.round(a.y - 6), 4, 4);
+-        ctx.fillRect(Math.round(ax - 26), Math.round(a.y + 2), 4, 4);
+       }
+-
+     } else if (o.type === 'boomerang') {
+-      const cx = x, cy = o.y;
+-      const rot = G.t * 12;
++      const rot = G.t * 14;
++      const dir = o.returning ? -1 : 1;
+       ctx.save();
+-      ctx.translate(cx, cy);
+-      ctx.rotate(rot);
++      ctx.translate(x, o.y);
++      ctx.rotate(rot * dir);
+       ctx.fillStyle = 'rgba(255,180,80,0.35)';
+-      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
++      ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
+       ctx.fillStyle = '#ffb03d';
+       ctx.beginPath();
+-      ctx.moveTo(-18, -6); ctx.lineTo(0, -18); ctx.lineTo(18, -6);
+-      ctx.lineTo(12, 0); ctx.lineTo(18, 6); ctx.lineTo(0, 18);
+-      ctx.lineTo(-18, 6); ctx.lineTo(-12, 0);
++      ctx.moveTo(-16, -6); ctx.lineTo(0, -16); ctx.lineTo(16, -6);
++      ctx.lineTo(10, 0); ctx.lineTo(16, 6); ctx.lineTo(0, 16);
++      ctx.lineTo(-16, 6); ctx.lineTo(-10, 0);
+       ctx.closePath(); ctx.fill();
+       ctx.fillStyle = '#fff2a8';
+       ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+       ctx.restore();
+-
+     } else if (o.type === 'starfruit') {
+       const cx = x + o.w / 2;
+@@ -1873,6 +1944,4 @@ function drawObstacles() {
+         ctx.fillStyle = '#ffb03d';
+         ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+-        ctx.fillStyle = '#fff2a8';
+-        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+         ctx.restore();
+       }
+@@ -1882,9 +1951,6 @@ function drawObstacles() {
+         ctx.fillStyle = '#ffe066';
+         ctx.beginPath(); ctx.arc(sx, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+-        ctx.fillStyle = '#fff2a8';
+-        ctx.beginPath(); ctx.arc(sx, s.y, s.r * 0.5, 0, Math.PI * 2); ctx.fill();
+       }
+       ctx.globalAlpha = 1;
+-
+     } else if (o.type === 'diver') {
+       const cx = x + o.w / 2;
+@@ -1899,15 +1965,7 @@ function drawObstacles() {
+       ctx.lineTo(cx, cy + 12); ctx.lineTo(cx - 8, cy + 18); ctx.lineTo(cx - 20, cy + 10);
+       ctx.closePath(); ctx.fill();
+-      ctx.fillStyle = '#6b0a20';
+-      ctx.beginPath();
+-      ctx.moveTo(cx, cy - 14); ctx.lineTo(cx + 14, cy + 8); ctx.lineTo(cx, cy + 8); ctx.lineTo(cx - 14, cy + 8);
+-      ctx.closePath(); ctx.fill();
+       ctx.fillStyle = '#ffdd33';
+       ctx.fillRect(Math.round(cx - 8), Math.round(cy - 4), 6, 4);
+       ctx.fillRect(Math.round(cx + 2), Math.round(cy - 4), 6, 4);
+-      ctx.fillStyle = '#ff2d2d';
+-      ctx.fillRect(Math.round(cx - 6), Math.round(cy - 3), 3, 2);
+-      ctx.fillRect(Math.round(cx + 4), Math.round(cy - 3), 3, 2);
+-
+     } else if (o.type === 'poisoner') {
+       const cx = x + o.w / 2;
+@@ -1917,12 +1975,7 @@ function drawObstacles() {
+       ctx.fillStyle = '#2e6b28';
+       ctx.fillRect(Math.round(x + 4), Math.round(o.y + 4), o.w - 8, o.h - 8);
+-      ctx.fillStyle = '#6bffb8';
+-      ctx.fillRect(Math.round(x + 8), Math.round(o.y + 8), o.w - 16, 6);
+       ctx.fillStyle = '#c8ff6b';
+       ctx.fillRect(Math.round(cx - 10), Math.round(cy - 6), 8, 6);
+       ctx.fillRect(Math.round(cx + 2), Math.round(cy - 6), 8, 6);
+-      ctx.fillStyle = '#ff2d2d';
+-      ctx.fillRect(Math.round(cx - 8), Math.round(cy - 4), 3, 3);
+-      ctx.fillRect(Math.round(cx + 4), Math.round(cy - 4), 3, 3);
+       for (const s of o.shots) {
+         const sx = s.x - G.camX;
+@@ -1933,6 +1986,4 @@ function drawObstacles() {
+         ctx.fillStyle = '#2e6b28';
+         ctx.beginPath(); ctx.arc(sx, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+-        ctx.fillStyle = '#6bffb8';
+-        ctx.beginPath(); ctx.arc(sx - 2, s.y - 2, s.r * 0.5, 0, Math.PI * 2); ctx.fill();
+       }
+     }
+@@ -1964,29 +2015,11 @@ function drawBoss() {
+   ctx.lineTo(bx + 170 - sway * 0.6, by + 172); ctx.lineTo(bx + 120, by + 130);
+   ctx.closePath(); ctx.fill();
+-  ctx.fillStyle = '#3d0a25';
+-  ctx.beginPath();
+-  ctx.moveTo(bx + 30, by + 60); ctx.lineTo(bx - 10 + sway * 0.5, by + 115);
+-  ctx.lineTo(bx + 2 + sway * 0.3, by + 155); ctx.lineTo(bx + 36, by + 118);
+-  ctx.closePath(); ctx.fill();
+ 
+   ctx.fillStyle = '#2a0812';
+   ctx.fillRect(bx + 32, by + 138, 30, 46);
+   ctx.fillRect(bx + 88, by + 138, 30, 46);
+-  ctx.fillStyle = '#4a1224';
+-  ctx.fillRect(bx + 36, by + 142, 22, 36);
+-  ctx.fillRect(bx + 92, by + 142, 22, 36);
+   ctx.fillStyle = '#10040a';
+   ctx.fillRect(bx + 26, by + 176, 40, 14);
+   ctx.fillRect(bx + 84, by + 176, 40, 14);
+-  ctx.fillStyle = '#c9a227';
+-  ctx.fillRect(bx + 26, by + 176, 40, 3);
+-  ctx.fillRect(bx + 84, by + 176, 40, 3);
+-
+-  ctx.fillStyle = '#3d0a1c';
+-  ctx.fillRect(bx + 6, by + 78, 26, 62);
+-  ctx.fillRect(bx + 118, by + 78, 26, 62);
+-  ctx.fillStyle = '#5e1028';
+-  ctx.fillRect(bx + 10, by + 82, 18, 50);
+-  ctx.fillRect(bx + 122, by + 82, 18, 50);
+ 
+   ctx.fillStyle = '#3d0a1c';
+@@ -1994,36 +2027,6 @@ function drawBoss() {
+   ctx.fillStyle = '#6b1a30';
+   ctx.fillRect(bx + 30, by + 72, 90, 68);
+-  ctx.fillStyle = '#8c2540';
+-  ctx.fillRect(bx + 36, by + 78, 78, 14);
+-  ctx.fillStyle = '#3d0a1c';
+-  ctx.fillRect(bx + 36, by + 110, 78, 8);
+   ctx.fillStyle = '#c9a227';
+   ctx.fillRect(bx + 50, by + 96, 50, 6);
+-  ctx.fillStyle = '#ffd966';
+-  ctx.fillRect(bx + 50, by + 96, 50, 2);
+-  const gemGlow = 0.5 + Math.sin(G.t * 5) * 0.5;
+-  ctx.globalAlpha = (flash ? 0.55 : 1) * (0.55 + gemGlow * 0.45);
+-  ctx.fillStyle = '#ff3355';
+-  ctx.fillRect(bx + 68, by + 82, 14, 12);
+-  ctx.fillStyle = '#ffb0b0';
+-  ctx.fillRect(bx + 71, by + 85, 6, 5);
+-  ctx.globalAlpha = flash ? 0.55 : 1;
+-
+-  ctx.fillStyle = '#3d0a1c';
+-  ctx.fillRect(bx + 2, by + 52, 38, 34);
+-  ctx.fillRect(bx + 110, by + 52, 38, 34);
+-  ctx.fillStyle = '#6b1a30';
+-  ctx.fillRect(bx + 6, by + 56, 30, 26);
+-  ctx.fillRect(bx + 114, by + 56, 30, 26);
+-  ctx.fillStyle = '#c9a227';
+-  ctx.beginPath();
+-  ctx.moveTo(bx + 6, by + 52); ctx.lineTo(bx + 14, by + 32); ctx.lineTo(bx + 22, by + 52);
+-  ctx.closePath(); ctx.fill();
+-  ctx.beginPath();
+-  ctx.moveTo(bx + 118, by + 52); ctx.lineTo(bx + 126, by + 32); ctx.lineTo(bx + 134, by + 52);
+-  ctx.closePath(); ctx.fill();
+-  ctx.fillStyle = '#ffd966';
+-  ctx.fillRect(bx + 12, by + 40, 4, 10);
+-  ctx.fillRect(bx + 124, by + 40, 4, 10);
+ 
+   ctx.fillStyle = '#3d0a1c';
+@@ -2031,13 +2034,6 @@ function drawBoss() {
+   ctx.fillStyle = '#6b1a30';
+   ctx.fillRect(bx + 46, by + 18, 58, 50);
+-  ctx.fillStyle = '#2a0812';
+-  ctx.fillRect(bx + 40, by + 8, 70, 26);
+-  ctx.fillStyle = '#4a1224';
+-  ctx.fillRect(bx + 44, by + 12, 62, 18);
+   ctx.fillStyle = '#10040a';
+   ctx.fillRect(bx + 50, by + 40, 50, 28);
+-  ctx.fillStyle = '#3d0a1c';
+-  ctx.fillRect(bx + 54, by + 46, 42, 4);
+-  ctx.fillRect(bx + 54, by + 56, 42, 4);
+   ctx.fillStyle = '#e8dcdc';
+   for (let i = 0; i < 5; i++) ctx.fillRect(bx + 56 + i * 8, by + 40, 4, 7);
+@@ -2051,7 +2047,4 @@ function drawBoss() {
+   ctx.fillRect(bx + 58, by + 28, 8, 6);
+   ctx.fillRect(bx + 88, by + 28, 8, 6);
+-  ctx.fillStyle = '#ffffff';
+-  ctx.fillRect(bx + 60, by + 29, 3, 3);
+-  ctx.fillRect(bx + 90, by + 29, 3, 3);
+   ctx.globalAlpha = flash ? 0.55 : 1;
+ 
+@@ -2063,15 +2056,4 @@ function drawBoss() {
+   ctx.moveTo(bx + 106, by + 10); ctx.lineTo(bx + 120, by - 22); ctx.lineTo(bx + 98, by + 6);
+   ctx.closePath(); ctx.fill();
+-  ctx.fillStyle = '#ffd966';
+-  ctx.fillRect(bx + 38, by - 8, 5, 14);
+-  ctx.fillRect(bx + 108, by - 8, 5, 14);
+-
+-  const topGem = 0.5 + Math.sin(G.t * 6 + 1) * 0.5;
+-  ctx.globalAlpha = (flash ? 0.55 : 1) * (0.6 + topGem * 0.4);
+-  ctx.fillStyle = '#b06cff';
+-  ctx.fillRect(bx + 68, by + 12, 14, 10);
+-  ctx.fillStyle = '#e0c8ff';
+-  ctx.fillRect(bx + 71, by + 15, 6, 4);
+-  ctx.globalAlpha = flash ? 0.55 : 1;
+ 
+   ctx.globalAlpha = 1;
+@@ -2087,7 +2069,4 @@ function drawBalls() {
+     ctx.fillStyle = '#3ba7ff';
+     ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI*2); ctx.fill();
+-    ctx.globalAlpha = 0.16;
+-    ctx.fillStyle = '#ffffff';
+-    ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI*2); ctx.fill();
+     ctx.globalAlpha = 1;
+     ctx.save();
+@@ -2100,11 +2079,7 @@ function drawBalls() {
+       ctx.moveTo(-4, -3); ctx.lineTo(15, 0); ctx.lineTo(-4, 3);
+       ctx.closePath(); ctx.fill();
+-      ctx.fillStyle = '#7fd4ff';
+-      ctx.fillRect(-3, -1, 8, 2);
+     }
+     ctx.fillStyle = '#ffffff';
+     ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI*2); ctx.fill();
+-    ctx.fillStyle = '#3ba7ff';
+-    ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI*2); ctx.fill();
+     ctx.restore();
+   }
+@@ -2119,7 +2094,4 @@ function drawHeals() {
+     ctx.fillStyle = '#8bff9b';
+     ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI*2); ctx.fill();
+-    ctx.globalAlpha = 0.5;
+-    ctx.fillStyle = '#c8ff9b';
+-    ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, Math.PI*2); ctx.fill();
+     ctx.globalAlpha = 1;
+     ctx.fillStyle = '#8bff9b';
+@@ -2171,14 +2143,8 @@ function drawBullets() {
+       ctx.fillStyle = '#ffffff';
+       ctx.fillRect(-20, -3, 40, 6);
+-      ctx.fillStyle = '#7fd4ff';
+-      ctx.fillRect(20, -8, 8, 16);
+       ctx.restore();
+       continue;
+     }
+     if (b.type === 'missile') {
+-      ctx.globalAlpha = 0.3;
+-      ctx.fillStyle = '#ff8b3d';
+-      ctx.fillRect(Math.round(x - 18), Math.round(b.y - 18), 36, 36);
+-      ctx.globalAlpha = 1;
+       ctx.save();
+       ctx.translate(Math.round(x), Math.round(b.y));
+@@ -2189,22 +2155,19 @@ function drawBullets() {
+       ctx.fillStyle = '#ffd166';
+       ctx.fillRect(-6, -4, 14, 8);
+-      ctx.fillStyle = '#ffffff';
+-      ctx.fillRect(-3, -3, 8, 6);
+       const fl = 8 + Math.random() * 8;
+       ctx.fillStyle = '#ffe066';
+       ctx.fillRect(-14 - fl, -4, fl, 8);
+-      ctx.fillStyle = '#ff4d2e';
+-      ctx.fillRect(-14 - fl * 0.6, -2, fl * 0.6, 4);
+       ctx.restore();
+       continue;
+     }
++    const visualR = b.r * 0.75;
+     ctx.globalAlpha = 0.25;
+     ctx.fillStyle = b.color;
+-    ctx.fillRect(Math.round(x - b.r*1.9), Math.round(b.y - b.r*1.9), b.r*3.8, b.r*3.8);
++    ctx.fillRect(Math.round(x - visualR*2), Math.round(b.y - visualR*2), visualR*4, visualR*4);
+     ctx.globalAlpha = 1;
+     ctx.fillStyle = b.color;
+-    ctx.fillRect(Math.round(x - b.r), Math.round(b.y - b.r), b.r*2, b.r*2);
++    ctx.fillRect(Math.round(x - visualR), Math.round(b.y - visualR), visualR*2, visualR*2);
+     ctx.fillStyle = '#ffffff';
+-    ctx.fillRect(Math.round(x - b.r*0.4), Math.round(b.y - b.r*0.4), b.r*0.8, b.r*0.8);
++    ctx.fillRect(Math.round(x - visualR*0.4), Math.round(b.y - visualR*0.4), visualR*0.8, visualR*0.8);
+   }
+ }
+@@ -2227,5 +2190,4 @@ function drawPlayer() {
+   const sx = p.worldX - G.camX;
+   if (p.invuln > 0 && !cheatMode && Math.floor(p.invuln * 26) % 2 === 0) return;
+-
+   if (p.onGround) {
+     ctx.fillStyle = 'rgba(0,0,0,0.35)';
+@@ -2252,9 +2214,4 @@ function drawPlayer() {
+   const dy = Math.round(p.y + p.h - sprite.height);
+   ctx.drawImage(sprite, dx, dy);
+-  if (!p.onGround && p.vy > 200 && p.diving) {
+-    ctx.globalAlpha = 0.25;
+-    ctx.drawImage(sprite, dx, dy + 18);
+-    ctx.globalAlpha = 1;
+-  }
+ }
+ function drawParticles() {
+@@ -2293,7 +2250,4 @@ function drawUI() {
+   ctx.font = 'bold 13px "Courier New",monospace';
+   ctx.fillText(G.mode === 'endless' ? '无尽模式' : ('难度：' + diff.name), bx, by + barH + 16);
+-  ctx.fillStyle = muted ? '#5a4f8a' : '#7fd4ff';
+-  ctx.font = 'bold 12px "Courier New",monospace';
+-  ctx.fillText(muted ? '🔇 M 键开启' : '🔊 M 键静音', bx, by + barH + 36);
+ 
+   if (cheatMode) {
+@@ -2311,5 +2265,5 @@ function drawUI() {
+     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+     ctx.fillText(Math.floor(G.distance/10) + ' m', W - 38, 38);
+-    const prog = clamp(G.distance / RUN_LENGTH, 0, 1);
++    const prog = clamp(G.distance / G.runLength, 0, 1);
+     ctx.fillStyle = '#1a1330';
+     ctx.fillRect(W - 200, 60, 176, 8);
+@@ -2359,23 +2313,4 @@ function drawUI() {
+   }
+ 
+-  if (G.state === 'boss' && G.boss && G.boss.intro <= 0 && G.boss.hp > 0) {
+-    ctx.fillStyle = 'rgba(180,220,255,0.55)';
+-    ctx.font = 'bold 15px "Courier New",monospace';
+-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+-    ctx.fillText('← → 移动   空格 三段跳   ↓ 滑铲/空中速降   拾取飞镖自动攻击', W/2, H - 28);
+-  }
+-
+-  if (G.bannerT > 0) {
+-    const a = clamp(G.bannerT, 0, 1);
+-    ctx.globalAlpha = a;
+-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+-    ctx.fillRect(0, 210, W, 92);
+-    ctx.fillStyle = '#ff2d55';
+-    ctx.font = 'bold 56px "Courier New",monospace';
+-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+-    ctx.fillText(G.banner, W/2, 258);
+-    ctx.globalAlpha = 1;
+-  }
+-
+   if (msgT > 0) {
+     const a = clamp(msgT, 0, 1);
+@@ -2405,10 +2340,7 @@ function drawPause() {
+   ctx.fillText('L     读取进度', W/2, 304);
+   ctx.fillText('M     静音切换', W/2, 346);
+-  ctx.font = 'bold 16px "Courier New",monospace';
+-  ctx.fillStyle = cheatMode ? '#ffd166' : '#6b5fa8';
+-  ctx.fillText(cheatMode ? '★ 作弊模式：开启（无敌）' : '作弊模式：关闭', W/2, 408);
+   ctx.fillStyle = '#5a4f8a';
+   ctx.font = '14px "Courier New",monospace';
+-  ctx.fillText('左上角可加载本地 BOSS 音乐', W/2, 458);
++  ctx.fillText('左上角🎵按钮可打开音乐列表', W/2, 420);
+ }
+ 
+@@ -2417,5 +2349,4 @@ function drawDeadOverlay() {
+   ctx.fillRect(0, 0, W, H);
+   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+-
+   if (G.mode === 'endless') {
+     const rating = rateEndless(G.score);
+@@ -2444,5 +2375,5 @@ function drawDeadOverlay() {
+     ctx.fillStyle = '#8b7fd4';
+     ctx.font = 'bold 16px "Courier New",monospace';
+-    ctx.fillText(isTouchDevice ? '轻触屏幕返回主菜单' : '按 空格 / 回车 返回主菜单', W/2, 480);
++    ctx.fillText('点击屏幕 / 按空格返回主菜单', W/2, 480);
+   } else {
+     ctx.fillStyle = '#ff2d55';
+@@ -2454,5 +2385,5 @@ function drawDeadOverlay() {
+     ctx.fillStyle = '#8b7fd4';
+     ctx.font = '16px "Courier New",monospace';
+-    ctx.fillText(isTouchDevice ? '轻触屏幕返回主菜单' : '按 空格 / 回车 返回主菜单', W/2, 380);
++    ctx.fillText('点击屏幕 / 按空格返回主菜单', W/2, 380);
+   }
+ }
+@@ -2462,9 +2393,7 @@ function drawWinOverlay() {
+   ctx.fillRect(0, 0, W, H);
+   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+-
+   const rating = rateBoss(G.bossTime, G.hpLost);
+   const board = G.lastBoard || getBoard();
+   const myTime = G.bossTime;
+-
+   ctx.fillStyle = '#ffd166';
+   ctx.font = 'bold 50px "Courier New",monospace';
+@@ -2476,9 +2405,7 @@ function drawWinOverlay() {
+   ctx.font = 'bold 76px "Courier New",monospace';
+   ctx.fillText(rating.r, W/2, 190);
+-
+   ctx.fillStyle = '#8b7fd4';
+   ctx.font = 'bold 15px "Courier New",monospace';
+   ctx.fillText('— 快 速 击 杀 榜 —', W/2, 246);
+-
+   ctx.font = 'bold 16px "Courier New",monospace';
+   if (board.length === 0) {
+@@ -2490,18 +2417,15 @@ function drawWinOverlay() {
+       const isMine = Math.abs(rec.time - myTime) < 0.01;
+       ctx.fillStyle = isMine ? '#ffd166' : (i === 0 ? '#ff9bd4' : '#c4b5ff');
+-      const d = new Date(rec.date);
+-      const dateStr = (d.getMonth()+1) + '/' + d.getDate();
+       ctx.textAlign = 'left';
+       ctx.fillText((i + 1) + '.', W/2 - 220, y);
+       ctx.fillText(rec.time.toFixed(2) + 's', W/2 - 180, y);
+       ctx.textAlign = 'right';
+-      ctx.fillText('受伤' + rec.hpLost + '  评级' + rec.rating + '  ' + dateStr, W/2 + 220, y);
++      ctx.fillText('受伤' + rec.hpLost + '  评级' + rec.rating, W/2 + 220, y);
+       ctx.textAlign = 'center';
+     });
+   }
+-
+   ctx.fillStyle = '#8b7fd4';
+   ctx.font = 'bold 16px "Courier New",monospace';
+-  ctx.fillText(isTouchDevice ? '轻触屏幕返回主菜单' : '按 空格 / 回车 返回主菜单', W/2, H - 26);
++  ctx.fillText('点击屏幕 / 按空格返回主菜单', W/2, H - 26);
+ }
+ 
+@@ -2515,8 +2439,8 @@ function drawMenu() {
+   ctx.fillStyle = '#8b6fe0';
+   ctx.font = 'bold 18px "Courier New",monospace';
+-  ctx.fillText('PIXEL  NINJA  RUN', W/2, 165 + bob);
++  ctx.fillText('PIXEL  NINJA  RUN · v0.4', W/2, 165 + bob);
+ 
+   const items = [
+-    { label: '故 事 模 式',     desc: '跑酷 + 击败 BOSS 拿 S 评级' },
++    { label: '故 事 模 式',     desc: '2 分钟跑酷 + 击败 BOSS 拿 S 评级' },
+     { label: '无 尽 模 式',     desc: '10 点血 · 越跑越快 · 分数挑战' },
+     { label: '读 取 存 档',     desc: '继续上次的故事进度' },
+@@ -2551,6 +2475,5 @@ function drawMenu() {
+   ctx.fillStyle = '#5a4f8a';
+   ctx.font = '13px "Courier New",monospace';
+-  ctx.fillText(isTouchDevice ? '轻触菜单项开始' : '↑ ↓ 选择   空格 确认', W/2, 510);
+-  ctx.fillText('提示：连续输入 cheat 可切换作弊模式', W/2, 532);
++  ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格', W/2, 510);
+ }
+ 
+@@ -2592,5 +2515,45 @@ function drawDifficulty() {
+   ctx.fillStyle = '#8b7fd4';
+   ctx.font = '15px "Courier New",monospace';
+-  ctx.fillText(isTouchDevice ? '轻触难度选项开始游戏' : '↑ ↓ 选择    空格 确认    ESC 返回', W/2, H - 46);
++  ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格', W/2, H - 46);
++}
++
++function drawConfirmEasy() {
++  ctx.fillStyle = 'rgba(5,3,13,0.85)';
++  ctx.fillRect(0, 0, W, H);
++  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
++  ctx.fillStyle = '#ffd166';
++  ctx.font = 'bold 46px "Courier New",monospace';
++  ctx.fillText('是 否 降 低 难 度 ？', W/2, 130);
++  ctx.fillStyle = '#c4b5ff';
++  ctx.font = 'bold 20px "Courier New",monospace';
++  ctx.fillText('跑图缩短到 30 秒，BOSS 血量 100', W/2, 200);
++  ctx.font = 'bold 15px "Courier New",monospace';
++  ctx.fillStyle = '#8b7fd4';
++  ctx.fillText('适合休闲体验，仍然能拿 S 评级', W/2, 240);
++
++  const opts = ['是（降低难度）', '否（正常挑战）'];
++  opts.forEach((txt, i) => {
++    const y = 340 + i * 80;
++    const sel = i === G.confirmSel;
++    if (sel) {
++      const pulse = 0.5 + Math.sin(G.t * 5) * 0.5;
++      ctx.fillStyle = 'rgba(0,0,0,0.55)';
++      ctx.fillRect(W/2 - 260, y - 30, 520, 60);
++      ctx.strokeStyle = i === 0 ? '#8bff9b' : '#ff6b9d';
++      ctx.lineWidth = 3;
++      ctx.strokeRect(W/2 - 260, y - 30, 520, 60);
++      ctx.globalAlpha = 0.15 + pulse * 0.2;
++      ctx.fillStyle = i === 0 ? '#8bff9b' : '#ff6b9d';
++      ctx.fillRect(W/2 - 260, y - 30, 520, 60);
++      ctx.globalAlpha = 1;
++    }
++    ctx.fillStyle = sel ? (i === 0 ? '#8bff9b' : '#ff6b9d') : '#6b5fa8';
++    ctx.font = 'bold 26px "Courier New",monospace';
++    ctx.fillText(txt, W/2, y);
++  });
++
++  ctx.fillStyle = '#8b7fd4';
++  ctx.font = 'bold 15px "Courier New",monospace';
++  ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格', W/2, H - 40);
+ }
+ 
+@@ -2607,5 +2570,5 @@ function render() {
+   drawGround();
+ 
+-  if (G.state !== 'menu' && G.state !== 'difficulty') {
++  if (G.state !== 'menu' && G.state !== 'difficulty' && G.state !== 'confirm_easy') {
+     drawObstacles();
+     if (G.boss) drawBoss();
+@@ -2624,4 +2587,5 @@ function render() {
+   if (G.state === 'menu') drawMenu();
+   else if (G.state === 'difficulty') drawDifficulty();
++  else if (G.state === 'confirm_easy') drawConfirmEasy();
+   else if (G.state === 'dead') drawDeadOverlay();
+   else if (G.state === 'win') drawWinOverlay();
+@@ -2636,9 +2600,10 @@ function loop(now) {
+   update(dt);
+   updateTouchButtons();
+-  updateMusicUI();
+   render();
+   for (const k in justPressed) delete justPressed[k];
+   requestAnimationFrame(loop);
+ }
++
++loadMusicLibrary();
+ requestAnimationFrame(loop);
+ 

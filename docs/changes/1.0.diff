@@ -1,0 +1,3598 @@
+diff --git a/0.88/game.html b/1.0/game.html
+--- a/0.88/game.html
++++ b/1.0/game.html
+@@ -90,4 +90,8 @@ const AIR_T=(function(){
+ })();
+ const DASH_TIME=0.22,DASH_VEL=900,DASH_CD=0.9;
++// 武器：弧形剑气（CD 20 秒 / 对 BOSS 50 伤害）
++const SLASH_CD=20,SLASH_SPEED=1150,SLASH_DMG=50;
++// 绳索关：绳子高度 / 上方天花板 / 绳下下沉初速 / 最大下沉深度
++const ROPE_Y=405,ROPE_CEIL=40,ROPE_DIP_V=790,ROPE_DIP_MAX=150;
+ 
+ const canvas=document.getElementById('game');
+@@ -125,4 +129,12 @@ const PROLOGUE={
+   hazards:['spike','crate','bar','pit','pit','target','ceiling'],
+   hasBoss:false},
++ {name:'序 · 绳桥',desc:'绳索上下翻 · 跳跃跨缺口',
++  type:'h',length:7000,spawnBase:.78,spawnRand:.3,
++  enemies:['ronin','diver'],
++  hazards:['ropeSpike','ropeBlock','ropeHang','ropeHangLong','ropeGap'],
++  hasBoss:false,rope:true},
++ {name:'序 · 浮岛',desc:'浮空地块 · 向右跳跃穿行',
++  type:'f',length:0,spawnBase:.8,spawnRand:.3,
++  enemies:[],hazards:[],hasBoss:false,float:true},
+  {name:'序 · 决战',desc:'BOSS：影 · 武士将军',
+   type:'h',length:14000,spawnBase:.6,spawnRand:.22,
+@@ -130,4 +142,7 @@ const PROLOGUE={
+   hazards:['spike','crate','bar','pit','pit','target','ceiling'],
+   hasBoss:true,bossHp:200},
++ {name:'【隐藏】镇狱幽魇',desc:'隐藏BOSS · 浮空跑酷→绳上决战（无须击败也能解锁下一章）',
++  type:'f',hiddenBoss:true,bossKind:'zhenyu',bonusHp:20,introLen:13800,
++  enemies:[],hazards:[],hasBoss:false,bossHp:500},
+ ]
+ };
+@@ -143,5 +158,5 @@ const CH1={
+              gold:'#7fff8b',eye:'#bfff00'},
+  // 森罗喉专属：藤鞭 / 毒孢云 / 倒木 / 根须地刺浪（不再复用将军的导弹·激光·剑雨）
+- bossAttacks:['root','poison','seed','vineWhip','sporeCloud','timber','rootWave','basic'],
++ bossAttacks:['root','poison','seed','vineWhip','sporeCloud','timber','rootWave','treeDrop','basic'],
+  stages:[
+   // 1-1：教学回响忍者（追踪3秒前的你）
+@@ -161,9 +176,19 @@ const CH1={
+    hazards:['spike','crate','bar','pit','pit','phaseWall','foldTrack','tripVine'],
+    hasBoss:false,elite:true},
+-  // 1-4：BOSS森罗喉（真机制：寄生种子、藤墙节点）
+-  {name:'1-4 森罗喉',desc:'BOSS：森罗喉 · 千年树妖',
++  // 1-4：绳索关
++  {name:'1-4 藤绳索道',desc:'绳索上下翻 · 藤刺 · 悬挂',
++   type:'h',length:8000,spawnBase:.72,spawnRand:.28,
++   enemies:['witch','ronin','diver','flyer'],
++   hazards:['ropeSpike','ropeBlock','ropeHang','ropeHangLong','ropeGap'],
++   hasBoss:false,rope:true},
++  // 1-5：浮空地块关（向右跳跃，少量飞行小怪）
++  {name:'1-5 浮空回廊',desc:'浮空地块 · 向右跳跃 · 飞行小怪',
++   type:'f',length:0,spawnBase:.72,spawnRand:.28,
++   enemies:['flyer','flyer','echo'],hazards:[],hasBoss:false,float:true},
++  // 1-6：BOSS森罗喉（真机制：寄生种子、藤墙节点）
++  {name:'1-6 森罗喉',desc:'BOSS：森罗喉 · 千年树妖',
+    type:'h',length:16000,spawnBase:.6,spawnRand:.22,
+    enemies:['echo','witch'],hazards:['spike','crate','bar','pit','pit','tripVine'],
+-   hasBoss:true,bossHp:200},
++   hasBoss:true,bossHp:250},
+  ]
+ };
+@@ -195,5 +220,5 @@ const CH2={
+    type:'v',length:0,spawnBase:.7,spawnRand:.25,
+    enemies:['bat','ash'],hazards:[],hasBoss:false,
+-   verticalHeight:5200,lavaTide:true},
++   verticalHeight:5000,lavaTide:true},
+   // 2-3：精英（落石 + 熔岩兽群 + 巫蛊）
+   {name:'2-3 灰烬回廊',desc:'地壳翻转 · 热浪 · 落石 · 精英',
+@@ -202,9 +227,19 @@ const CH2={
+    hazards:['spike','crate','rockfall','vent','vent','lavaPool','pit','bar'],
+    hasBoss:false,elite:true,crustFlip:true,heatWave:true},
+-  // 2-4：BOSS 炽狱 · 熔火魔君
+-  {name:'2-4 炽狱 · 熔火魔君',desc:'BOSS：岩浆喷发 · 火雨 · 陨石',
++  // 2-4：绳索关
++  {name:'2-4 熔岩绳桥',desc:'绳索上下翻 · 岩浆 · 灰烬行者',
++   type:'h',length:8000,spawnBase:.72,spawnRand:.28,
++   enemies:['magma','ash','witch'],
++   hazards:['ropeSpike','ropeBlock','ropeHang','ropeHangLong','ropeGap'],
++   hasBoss:false,rope:true},
++  // 2-5：浮空地块关（向右跳跃，火蝠成群）
++  {name:'2-5 浮空熔廊',desc:'浮空地块 · 向右跳跃 · 火蝠群',
++   type:'f',length:0,spawnBase:.72,spawnRand:.28,
++   enemies:['bat','bat'],hazards:[],hasBoss:false,float:true},
++  // 2-6：BOSS 炽狱 · 熔火魔君
++  {name:'2-6 炽狱 · 熔火魔君',desc:'BOSS：岩浆喷发 · 火雨 · 陨石',
+    type:'h',length:0,spawnBase:.6,spawnRand:.22,
+    enemies:['bat'],hazards:['spike','crate','vent','vent','lavaPool'],
+-   hasBoss:true,bossHp:220},
++   hasBoss:true,bossHp:320},
+  ]
+ };
+@@ -234,12 +269,16 @@ function isStageUnlocked(chId,stId){
+  return stId<=cleared+1;
+ }
++function chapterBossIndex(ch){
++ for(let i=ch.stages.length-1;i>=0;i--)if(ch.stages[i].hasBoss)return i;
++ return ch.stages.length-1;
++}
+ function isChapterUnlocked(chId){
+  // 序章（chapterId=-1，列表第 0 项）永远解锁
+  if(chId===-1)return true;
+- // 其它章节：上一章必须全部通关。上一章 chapterId = chId-1，对应 CHAPTERS[chId]
++ // 其它章节：上一章必须打完 BOSS 关（按 BOSS 关索引判定，追加新关卡不会锁死旧存档）
+  const prevId=chId-1;
+  const prevCh=CHAPTERS[chId];
+  if(!prevCh)return false;
+- return (progress[prevId]??-1)>=prevCh.stages.length-1;
++ return (progress[prevId]??-1)>=chapterBossIndex(prevCh);
+ }
+ function clearStage(chId,stId){
+@@ -249,4 +288,49 @@ function clearStage(chId,stId){
+ }
+ 
++// ==================== 商店 / 金币系统 ====================
++const SHOP_KEY='ninja_shop_v1';
++// hp:初始血量+1次数 / bossDmg:对BOSS伤害+2次数 / jump:跳跃高度+5%次数
++const SHOP={coins:0,hp:0,bossDmg:0,jump:0,shield:0};
++const SETTINGS_KEY='ninja_settings_v1';
++let SETTINGS={ropeBottomJump:false};
++try{const s=JSON.parse(localStorage.getItem(SETTINGS_KEY));if(s&&typeof s==='object')SETTINGS=Object.assign(SETTINGS,s);}catch(e){}
++function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(SETTINGS));}catch(e){}}
++try{
++ const _s=JSON.parse(localStorage.getItem(SHOP_KEY));
++ if(_s&&typeof _s==='object'){ for(const k in SHOP) if(typeof _s[k]==='number') SHOP[k]=_s[k]; }
++}catch(e){}
++function saveShop(){ try{ localStorage.setItem(SHOP_KEY,JSON.stringify(SHOP)); }catch(e){} }
++function bankCoins(){ if(G&&G.runCoins>0){ SHOP.coins+=G.runCoins; saveShop(); G.runCoins=0; } }
++// 商店购买：i=0 初始血量 / 1 对BOSS伤害 / 2 跳跃高度 / 3 获得100金币 / 4 返回
++function shopBuy(i){
++  if(i<3){
++    if(SHOP.coins>=10){
++      SHOP.coins-=10;
++      if(i===0)SHOP.hp++;
++      else if(i===1)SHOP.bossDmg++;
++      else SHOP.jump++;
++      saveShop();SFX.heal();showMsg('购买成功！',1.2);
++    }else showMsg('金币不足（需 10）',1.2);
++  }else if(i===3){
++    if(SHOP.shield>0){ showMsg('已拥有「雷盾」',1.2); }
++    else if(SHOP.coins>=300){
++      SHOP.coins-=300;SHOP.shield=1;saveShop();SFX.heal();
++      showMsg('雷盾已购！战斗中按 R 释放',1.4);
++    }else showMsg('金币不足（需 300）',1.2);
++  }else if(i===4){
++    SHOP.coins+=100;saveShop();SFX.pickup();showMsg('+100 金币！',1.2);
++  }else{ G.state='menu'; }
++}
++// 单项重置：等级归零，按每级 10 金币全额退还
++function shopReset(i){
++  const key=i===0?'hp':(i===1?'bossDmg':'jump');
++  const lv=SHOP[key];
++  if(lv<=0){showMsg('该项还没有购买',1.2);return;}
++  SHOP.coins+=lv*10;
++  SHOP[key]=0;
++  saveShop();SFX.heal();
++  showMsg('已重置，返还 '+(lv*10)+' 金币',1.4);
++}
++
+ // ==================== 音频系统 ====================
+ let actx=null,masterGain=null,audioReady=false,muted=false;
+@@ -455,4 +539,5 @@ const CLIMB_H_NORMAL=7200, CLIMB_H_EASY=400;
+ // 削弱模式 BOSS 血量倍率（将军 200 → 100）
+ const EASY_BOSS_MUL=0.5;
++const EASY_V_MUL=0.6;   // 削弱模式垂直高度 = 正常 ×0.6（正常显示 500m → 削弱 300m）
+ function runSeconds(){
+  if(G.easyMode)return RUN_SEC_EASY;
+@@ -470,11 +555,15 @@ const G={
+  speed:340,distance:0,
+  obstacles:[],nextObsX:1200,
++ coins:[],nextCoinX:1200,nextCoinY:0,runCoins:0,shopSel:0,
++ ropeMode:false,ropeY:ROPE_Y,slashCd:0,slashes:[],
+  particles:[],
+  balls:[],shurikens:[],bullets:[],
+  timers:[],
+  boss:null,
++ tornado:null,ropeSolid:false,zhenyuBoss:false,bossWarnT:0,stageScroll:0,
+  shake:0,bossTriggered:false,endTimer:0,
+  banner:'',bannerT:0,
+  difficulty:1,diffSel:1,menuSel:0,
++ skipRun:false,bossRunSel:0,
+  confirmSel:1,easyMode:false,
+  chapterId:-1,stageId:0,
+@@ -482,5 +571,5 @@ const G={
+  score:0,hpLost:0,
+  bossStartTime:0,bossTime:0,
+- chapterSel:-1,stageSel:0,
++ chapterSel:-1,stageSel:0,pauseSel:0,
+  // 机制状态
+  echoPath:[],              // 玩家轨迹 {x,y,t}
+@@ -520,4 +609,5 @@ const player={
+  onGround:true,jumps:0,
+  sliding:false,slideTime:0,
++ ropeSide:1,flipCd:0,
+  prevDown:false,
+  hp:10,maxHp:10,invuln:0,
+@@ -526,4 +616,5 @@ const player={
+  squash:1,targetSquash:1,
+  dashCd:0,dashT:0,
++ shieldT:0,shieldCd:0,ultCd:0,
+  coyote:0,jumpBuf:0,jumpCut:false,slideDust:0,
+ };
+@@ -579,5 +670,5 @@ function rateBoss(t,hp){
+ const keys={},justPressed={};
+ const WATCH=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+- 'KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL','KeyM','Enter','KeyR','Escape'];
++ 'KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL','KeyM','Enter','KeyR','Escape','KeyE'];
+ addEventListener('keydown',e=>{
+  ensureAudio();
+@@ -744,4 +835,5 @@ function loadStage(chapterId,stageId){
+  // 跑图时长：正常 2 分钟 / 削弱 30 秒
+  G.stageLength=(stage.type==='v')?0:Math.round(runSeconds()*RUN_PX_PER_SEC);
++ if(stage.introLen)G.stageLength=stage.introLen;
+  G.state='run';
+  G.mode='story';
+@@ -759,4 +851,7 @@ function loadStage(chapterId,stageId){
+  G.boss=null;
+  G.bossTriggered=false;
++ G.ropeSolid=false;
++ G.zhenyuBoss=!!stage.bossKind;
++ G.bossWarnT=0;
+  G.endTimer=0;
+  G.banner='';
+@@ -774,5 +869,5 @@ function loadStage(chapterId,stageId){
+  // 垂直关卡：正常 9000 高度 / 削弱 2400
+  G.verticalHeight=(stage.type==='v')
+-   ?Math.round(G.easyMode?CLIMB_H_EASY:CLIMB_H_NORMAL):0;
++   ?Math.round((stage.verticalHeight||5000)*(G.easyMode?EASY_V_MUL:1)):0;
+  G.platforms=[];
+  G.nextPlatY=0;
+@@ -791,4 +886,15 @@ function loadStage(chapterId,stageId){
+  G.crustDur=4.5;G.crustAnimT=0;G.crustFrom=0;G.crustTo=0;G.crustBoss=false;
+  G.stunT=0;G.floorHoles=[];
++ // 绳索关
++ G.ropeMode=!!stage.rope;
++ G.ropeY=ROPE_Y;
++ G.floatMode=(stage.type==='f');
++ G.slashes=[];
++ // 开局武器/大招都要先转一次 CD，不能一进场就放
++ G.slashCd=SLASH_CD;
++ G.tornado=null;
++ player.ultCd=45;
++ player.shieldT=0;player.shieldCd=0;
++ G.ropeLane='bottom';   // 绳索关：小怪严格交替上下，第一个在上
+ 
+  const diff=DIFFS[G.difficulty];
+@@ -799,9 +905,13 @@ function loadStage(chapterId,stageId){
+  player.onGround=true;
+  player.jumps=0;
++ player.ropeSide=1;player.flipCd=0;
++ if(G.ropeMode)player.worldY=ROPE_Y-PLAYER_H;
+  player.sliding=false;
+  player.slideTime=0;
+  player.prevDown=false;
+- player.hp=diff.hp;
+- player.maxHp=diff.hp;
++ player.maxHp=diff.hp+SHOP.hp+(stage.bonusHp||0);
++ player.hp=player.maxHp;
++ // 重置本局金币
++ G.coins=[];G.nextCoinX=player.worldX+900;G.nextCoinY=G.ropeMode?ROPE_Y:GROUND_Y-300;G.runCoins=0;
+  player.invuln=0;
+  player.animTime=0;
+@@ -814,4 +924,11 @@ function loadStage(chapterId,stageId){
+  player.dashT=0;
+ 
++ // ===== 浮空关卡：铺初始平台（在垂直处理之前）=====
++ if(G.floatMode){
++  G.platforms=[{x:80,y:GROUND_Y-160,w:300,h:18}];
++  G.nextPlatX=80+300;
++  player.worldX=130;
++  player.worldY=(GROUND_Y-160)-PLAYER_H;
++ }
+  // ===== 垂直关卡：铺平台 =====
+  if(G.verticalMode){
+@@ -941,4 +1058,19 @@ function updatePlayer(dt){
+  if(p.dashCd>0)p.dashCd-=dt;
+  if(p.dashT>0)p.dashT-=dt;
++ // 雷盾计时
++ if(p.shieldCd>0)p.shieldCd-=dt;
++ if(p.ultCd>0)p.ultCd-=dt;
++ if(p.shieldT>0){
++  p.shieldT-=dt;
++  p.invuln=Math.max(p.invuln,0.4);            // 雷盾期间持续无敌
++  if(p.shieldT<=0){
++   // 雷盾爆炸：清空全屏弹幕
++   for(const _b of G.bullets)addParticles(_b.x,_b.y,4,'#9be8ff',50,180);
++   G.bullets=[];
++   G.shake=Math.max(G.shake,18);
++   SFX.bossHit();
++   showMsg('雷盾爆炸 · 清空弹幕！',1.3);
++  }
++ }
+  if(G.invertCtrlT>0)G.invertCtrlT-=dt;
+  if(G.gravityInvertT>0)G.gravityInvertT-=dt;
+@@ -963,6 +1095,10 @@ function updatePlayer(dt){
+   p.worldX=clamp(p.worldX,50,W-50);
+  }else if(G.state==='run'){
+-  p.worldX+=G.speed*dt;
+-  if(p.dashT>0)p.worldX+=DASH_VEL*dt;
++  if(G.bossWarnT>0){
++   // BOSS WARNING：停止前冲，等待开战
++  }else{
++   p.worldX+=G.speed*dt;
++   if(p.dashT>0)p.worldX+=DASH_VEL*dt;
++  }
+  }else if(G.state==='boss'){
+   let mv=0;
+@@ -976,23 +1112,61 @@ function updatePlayer(dt){
+  // 冲刺
+  if(justPressed.KeyJ||justPressed.KeyL)doDash();
++ if(justPressed.KeyE)fireSlash();
++ // 雷盾 R（商店购买后可用）
++ if(justPressed.KeyR){
++  if(SHOP.shield<=0){ showMsg('商店购买「雷盾」后可用',1.0); }
++  else if(p.shieldT>0){ showMsg('雷盾已展开',0.8); }
++  else if(p.shieldCd>0){ showMsg('雷盾冷却中（'+Math.ceil(p.shieldCd)+'s）',1.0); }
++  else if(G.state==='run'||G.state==='boss'){
++   p.shieldT=8; p.shieldCd=30; p.invuln=8;
++   SFX.dash(); showMsg('雷盾展开 · 8s 无敌',1.0);
++  }
++ }
++ // 大招 G：火龙卷（仅 BOSS 战）
++ if(justPressed.KeyG){
++  if(G.state!=='boss'){ showMsg('大招仅在 BOSS 战可用',1.0); }
++  else if(!G.boss){ /* noop */ }
++  else if(G.tornado){ showMsg('火龙卷进行中',0.8); }
++  else if(p.ultCd>0){ showMsg('大招冷却中（'+Math.ceil(p.ultCd)+'s）',1.0); }
++  else if(G.boss){
++   G.tornado={x:G.camX-150,y:G.ropeMode?G.ropeY-160:GROUND_Y-220,life:4.8,seg:0,hitCd:0,w:132,h:240};
++   p.ultCd=45;
++   SFX.bossHit(); showMsg('火龙卷 · 出击！',1.0);
++  }
++ }
+ 
+  // 下压 / 滑铲
+  const downHeld=keys.ArrowDown||keys.KeyS;
+  const downPressed=downHeld&&!p.prevDown;
+- if(downPressed&&!p.onGround&&!p.diving){
++ if(downPressed&&!p.onGround&&!p.diving&&!G.ropeMode){
+   p.vy=Math.max(p.vy,1400);
+   p.diving=true;
+   addParticles(p.worldX,p.worldY+p.h,12,'#7fd4ff',60,220);
+  }
+- if(downPressed&&p.onGround&&!p.sliding&&!G.verticalMode){
+-  startSlide();
+- }
+- p.prevDown=downHeld;
+-
+- // ===== 跳跃：土狼时间 + 输入缓冲 + 可变跳跃高度（更灵活）=====
++ // ===== 跳跃输入（先记录，供下方绳索翻转消费）=====
+  const jumpHeld=!!(keys.Space||keys.ArrowUp||keys.KeyW);
+  const jumpPressed=justPressed.Space||justPressed.ArrowUp||justPressed.KeyW;
+  if(jumpPressed)p.jumpBuf=JUMP_BUFFER;
+ 
++ // ===== 绳索关：W/↑ 下→上翻 / 上→跳起；S/↓ 上→下翻；绳下空格跳由设置控制 =====
++ if(G.ropeMode){
++  const upP=justPressed.KeyW||justPressed.ArrowUp;
++  const downP=justPressed.KeyS||justPressed.ArrowDown;
++  const spaceP=justPressed.Space;
++  if(p.flipCd<=0){
++   if(upP&&p.ropeSide===-1&&p.onGround){ ropeFlip(); p.jumpBuf=0; }
++   else if(downP&&p.ropeSide===1){ ropeFlip(); p.jumpBuf=0; }
++  }
++  // 绳下空格跳（需设置开启）：向下沉，躲悬挂路障
++  if(spaceP&&p.ropeSide===-1&&SETTINGS.ropeBottomJump&&p.onGround){
++   p.vy=ROPE_DIP_V;p.onGround=false;p.jumpCut=false;
++   p.targetSquash=1.2;addParticles(p.worldX,p.worldY+p.h,12,'#a99bff',60,170);SFX.jump(1);
++   p.jumpBuf=0;
++  }
++ }else if(downPressed&&p.onGround&&!p.sliding&&!G.verticalMode){
++  startSlide();
++ }
++ p.prevDown=downHeld;
++
+  // 空中微调：跑图时也能前后挪一点，跳跃落点更好控
+  if(!p.onGround&&!p.sliding){
+@@ -1014,20 +1188,26 @@ function updatePlayer(dt){
+   else if(p.jumps<MAX_JUMPS){canJump=true;}
+   if(canJump){
+-   if(p.sliding){
+-    endSlide();
+-    addParticles(p.worldX,p.worldY,10,'#ffd166',50,200);
++   // 绳下默认不跳（W/↑ 只用于上翻；空格下沉由设置控制，已在前面处理）。绳下起跳作废。
++   if(G.ropeMode&&p.ropeSide===-1){
++    p.jumpBuf=0;
++   }else{
++    if(p.sliding){
++     endSlide();
++     addParticles(p.worldX,p.worldY,10,'#ffd166',50,200);
++    }
++    p.jumps++;
++    const jv0=JUMP_V[Math.min(p.jumps,MAX_JUMPS)-1]*Math.sqrt(1+0.05*SHOP.jump);
++    p.vy=-jv0*gravSign;
++    p.onGround=false;
++    p.diving=false;
++    p.coyote=0;
++    p.jumpBuf=0;
++    p.jumpCut=false;
++    p.targetSquash=1.24;      // 起跳拉长，动作更明显
++    const col=p.jumps===1?'#a99bff':(p.jumps===2?'#ff9bd4':'#ffd166');
++    addParticles(p.worldX,p.worldY+p.h,12,col,60,170);
++    addParticles(p.worldX,p.worldY+p.h,6,'#ffffff',30,120);
++    SFX.jump(p.jumps);
+    }
+-   p.jumps++;
+-   p.vy=-JUMP_V[Math.min(p.jumps,MAX_JUMPS)-1]*gravSign;
+-   p.onGround=false;
+-   p.diving=false;
+-   p.coyote=0;
+-   p.jumpBuf=0;
+-   p.jumpCut=false;
+-   p.targetSquash=1.24;      // 起跳拉长，动作更明显
+-   const col=p.jumps===1?'#a99bff':(p.jumps===2?'#ff9bd4':'#ffd166');
+-   addParticles(p.worldX,p.worldY+p.h,12,col,60,170);
+-   addParticles(p.worldX,p.worldY+p.h,6,'#ffffff',30,120);
+-   SFX.jump(p.jumps);
+   }
+  }
+@@ -1039,4 +1219,5 @@ function updatePlayer(dt){
+  }
+ 
++ if(p.flipCd>0)p.flipCd-=dt;
+  // 滑铲
+  if(p.sliding){
+@@ -1052,6 +1233,21 @@ function updatePlayer(dt){
+  // 重力
+  // 下落稍快一点，落地更干脆（跳跃手感更灵活）
+- p.vy+=GRAVITY*((p.vy*gravSign>0)?FALL_G_MUL:1)*dt*gravSign;
+- p.worldY+=p.vy*dt;
++ if(G.ropeMode){
++  // ===== 绳索关：绳上=正常重力 / 绳下=反向重力（绳子就是"天花板地面"）=====
++  const ropeHere=ropeSolidAt(p.worldX);
++  if(p.ropeSide===1){
++   p.vy+=GRAVITY*((p.vy>0)?FALL_G_MUL:1)*dt;
++   p.worldY+=p.vy*dt;
++  }else if(ropeHere){
++   p.vy-=GRAVITY*((p.vy<0)?FALL_G_MUL:1)*dt;   // 朝绳子方向（向上）
++   p.worldY+=p.vy*dt;
++  }else{
++   p.vy+=GRAVITY*dt;                            // 绳子断了 → 正常掉下去
++   p.worldY+=p.vy*dt;
++  }
++ }else{
++  p.vy+=GRAVITY*((p.vy*gravSign>0)?FALL_G_MUL:1)*dt*gravSign;
++  p.worldY+=p.vy*dt;
++ }
+ 
+  // 平台碰撞
+@@ -1059,5 +1255,7 @@ function updatePlayer(dt){
+  const prevBottom=p.worldY+p.h-p.vy*dt;
+ 
+- if(G.verticalMode){
++ if(G.ropeMode){
++  // 绳索关：落地 / 挂绳在下面单独处理
++ }else if(G.verticalMode||G.floatMode){
+   // 玩家脚底向下落时，检查所有平台
+   let best=null;
+@@ -1110,4 +1308,24 @@ function updatePlayer(dt){
+   else p.targetSquash=1.05;
+  }
++ // ===== 绳索关：贴合绳子（绳上踩住 / 绳下挂住）=====
++ if(G.ropeMode){
++  const ry=G.ropeY;
++  const ropeHere=ropeSolidAt(p.worldX);
++  if(p.ropeSide===1){
++   if(ropeHere&&p.worldY+p.h>=ry&&prevBottom<=ry+14){
++    p.worldY=ry-p.h;p.vy=0;
++    if(!p.onGround){p.jumps=0;p.onGround=true;}
++    p.diving=false;
++   }else p.onGround=false;
++   if(p.worldY<ROPE_CEIL){p.worldY=ROPE_CEIL;if(p.vy<0)p.vy=0;}
++  }else{
++   if(ropeHere&&p.worldY<=ry){
++    p.worldY=ry;if(p.vy<0)p.vy=0;
++    if(!p.onGround){p.jumps=0;p.onGround=true;}
++    p.diving=false;
++   }else p.onGround=false;
++   if(p.worldY>ry+ROPE_DIP_MAX){p.worldY=ry+ROPE_DIP_MAX;if(p.vy>0)p.vy=0;}
++  }
++ }
+ 
+  // ===== BOSS 平台塌陷：掉进塌陷口 =====
+@@ -1137,6 +1355,22 @@ function updatePlayer(dt){
+   showMsg('掉进熔岩！-1 血',1.3);
+  }
++ // ===== 绳索关：掉下绳子 =====
++ if(G.ropeMode&&p.worldY>GROUND_Y+40){
++  if(p.invuln<=0)hurtPlayer();
++  p.invuln=Math.max(p.invuln,1.4);
++  let gap=null;
++  for(const o of G.obstacles){
++   if(o.dead||o.type!=='ropeGap')continue;
++   if(p.worldX>o.x-280&&p.worldX<o.x+o.w+140){gap=o;break;}
++  }
++  p.worldX=(gap?gap.x+gap.w+130:p.worldX+240);
++  p.worldY=(p.ropeSide===1)?(G.ropeY-p.h):G.ropeY;
++  p.vy=0;p.onGround=true;p.jumps=0;p.diving=false;
++  G.shake=Math.max(G.shake,10);
++  addParticles(p.worldX,G.ropeY,14,'#ff6b3d',60,240);
++  showMsg('掉下绳索！-1 血',1.3);
++ }
+  // ===== 深坑：掉进去扣 1 血，然后从坑的右侧拉回地面 =====
+- if(!G.verticalMode&&p.worldY+p.h>GROUND_Y+80){
++ if(!G.ropeMode&&!G.verticalMode&&!G.floatMode&&p.worldY+p.h>GROUND_Y+80){
+   let pit=null;
+   for(const o of G.obstacles){
+@@ -1156,4 +1390,17 @@ function updatePlayer(dt){
+  }
+ 
++ // ===== 浮空关卡：掉下浮岛 → 扣血 + 回上一个平台 =====
++ if(G.floatMode&&p.worldY>GROUND_Y+180){
++  if(p.invuln<=0){hurtPlayer();p.invuln=Math.max(p.invuln,1.4);}
++  let last=null;
++  for(const pl of G.platforms){ if(pl.x+pl.w< p.worldX+40){ if(!last||pl.x>last.x)last=pl; } }
++  if(last){p.worldX=clamp(p.worldX,last.x+10,last.x+last.w-20);p.worldY=last.y-p.h;}
++  else {p.worldX=Math.max(60,p.worldX-120);p.worldY=GROUND_Y-200-p.h;}
++  p.vy=0;p.onGround=true;p.jumps=0;p.diving=false;
++  G.shake=Math.max(G.shake,10);
++  addParticles(p.worldX,GROUND_Y-10,14,'#ff6b3d',60,240);
++  showMsg('掉下浮岛！-1 血',1.2);
++ }
++
+  // ===== 垂直关卡：掉出屏幕 → 扣血 + 传回最近平台 =====
+  if(G.verticalMode){
+@@ -1300,5 +1547,5 @@ function makeEnemy(type,x){
+    e.y=e.baseY;
+    e.bobT=Math.random()*6;
+-   e.shootTimer=1.3+Math.random()*0.9;
++   e.shootTimer=3.0+Math.random()*1.5;
+    e.bolts=[];
+    e.life=14;
+@@ -1565,5 +1812,5 @@ function spawnVerticalEnemies(){
+ // 序章：少出「只能潜行过」的路障（悬挂横杆 / 天花板刺板）和「天上飞的球」（俯冲怪）
+ // 权重 1 = 正常，小于 1 = 出现率降低
+-const RARE_WEIGHT={bar:0.35,ceiling:0.3,diver:0.4};
++const RARE_WEIGHT={bar:0.35,ceiling:0.3,diver:0.15};
+ // 深坑整体降频：1 = 不降，0.45 = 只有 45% 的坑真正生成
+ const PIT_RATE=0.7;
+@@ -1580,7 +1827,133 @@ function pickWeightedType(list){
+ }
+ 
++// ==================== 绳索关 ====================
++// 该世界 x 处绳子是否还在（缺口处没有绳子）
++function ropeSolidAt(x){
++ if(G.ropeSolid)return true;
++ for(const o of G.obstacles){
++  if(o.dead||o.type!=='ropeGap')continue;
++  if(x>o.x-6&&x<o.x+o.w+6)return false;
++ }
++ return true;
++}
++// 上下翻转：绳上 <-> 绳下
++function ropeFlip(){
++ const p=player;
++ if(p.flipCd>0)return;
++ p.flipCd=0.22;
++ p.ropeSide=-p.ropeSide;
++ if(p.ropeSide===1)p.worldY=G.ropeY-p.h;
++ else p.worldY=G.ropeY;
++ p.vy=0;p.onGround=true;p.jumps=0;
++ addParticles(p.worldX,G.ropeY,12,'#ffd166',60,220);
++ SFX.warp();
++}
++// 小怪分到绳子哪一侧：飞行类挂下面，地面类站上面
++function ropeLaneFor(t){
++ if(t==='diver'||t==='flyer'||t==='bat'||t==='ash')return 'bottom';
++ return 'top';
++}
++function makeRopeHazard(t,x){
++ const ry=G.ropeY;
++ if(t==='ropeSpike')return{type:'ropeSpike',x:x,y:ry-40,w:30,h:40,dead:false,hit:false,lane:'top'};
++ if(t==='ropeBlock')return{type:'ropeBlock',x:x,y:ry-210,w:46,h:210,dead:false,hit:false,lane:'top'};
++ if(t==='ropeHang')return{type:'ropeHang',x:x,y:ry,w:34,h:52,dead:false,hit:false,lane:'bottom'};
++ if(t==='ropeHangLong')return{type:'ropeHangLong',x:x,y:ry,w:40,h:200,dead:false,hit:false,lane:'bottom'};
++ const w=150+Math.random()*40;
++ return{type:'ropeGap',x:x,y:ry,w:w,h:8,dead:false,hit:false,lane:'both'};
++}
++function spawnRopeObstacles(){
++ const cfg=G.stageConfig;
++ const HS=['ropeSpike','ropeSpike','ropeBlock','ropeHang','ropeHang','ropeHangLong','ropeGap'];
++ let attempts=0;
++ while(G.nextObsX<G.camX+W+520&&attempts<16){
++  attempts++;
++  const progress=Math.min(1,G.distance/G.stageLength);
++  let obs=null;
++  const es=cfg.enemies||[];
++  // ===== 叠罗汉：几只小怪竖着叠在绳子上方（出现时下方整段清空）=====
++  if(es.length&&(G.nextObsX-(G.ropeLastStackX||-9999))>1200&&Math.random()<0.3){
++   const n=2+Math.floor(Math.random()*2);        // 2~3 只
++   const sx=G.nextObsX+150;
++   let yy=G.ropeY;
++   for(let k=0;k<n;k++){
++    const t=es[Math.floor(Math.random()*es.length)];
++    const e=makeEnemy(t,sx);
++    if(!e)continue;
++    e.x=sx;                                       // 对齐成一列（部分小怪自带 x 偏移）
++    yy-=(e.h||54)+3;
++    e.y=yy; e.lane='top'; e.stack=true;
++    e.shootTimer=1e9;                            // 叠起来的小怪不开火，只占位
++    G.obstacles.push(e);
++   }
++   // 下方这一段绝不能有东西，保证可以从绳下钻过去
++   for(const ob of G.obstacles){
++    if(ob.stack)continue;
++    if(ob.lane==='bottom'&&ob.x>sx-230&&ob.x<sx+260)ob.dead=true;
++   }
++   G.ropeLastStackX=G.nextObsX;
++   G.ropeLane='top';
++   G.nextObsX=sx+300;
++   continue;
++  }
++  // 多出小怪，用来训练上下翻；且严格交替上下，绝不同时出现
++  if(es.length&&Math.random()<0.64){
++   const t=es[Math.floor(Math.random()*es.length)];
++   obs=makeEnemy(t,G.nextObsX+150);
++  }else{
++   obs=makeRopeHazard(HS[Math.floor(Math.random()*HS.length)],G.nextObsX);
++  }
++  if(obs){
++   // 小怪严格交替上下（路障保持各自原本的上下位置）
++   const isEnemy=obs.type&&String(obs.type).indexOf('rope')!==0;
++   if(isEnemy){
++    G.ropeLane=(G.ropeLane==='top')?'bottom':'top';
++    obs.lane=G.ropeLane;
++    if(obs.lane==='top')obs.y=G.ropeY-(obs.h||54);
++    else obs.y=G.ropeY+24;
++   }
++   G.obstacles.push(obs);
++   const base=cfg.spawnBase-progress*0.15;
++   const rnd=cfg.spawnRand-progress*0.1;
++   // 密度提高（间距收紧），但保证翻越所需的反应距离
++   const gap=G.speed*Math.max(0.26,base)*0.72+Math.random()*G.speed*Math.max(0.16,rnd)*0.8;
++   G.nextObsX+=Math.max(190,gap);
++  }else{
++   G.nextObsX+=150+Math.random()*80;
++  }
++ }
++}
++function spawnFloatPlatforms(){
++ const cfg=G.stageConfig;
++ // 初始铺一批平台
++ if(!G.platforms.length){
++  G.platforms.push({x:80,y:GROUND_Y-160,w:300,h:18});
++  G.nextPlatX=80+300;
++ }
++ while(G.nextPlatX<G.camX+W+600){
++  const prev=G.platforms[G.platforms.length-1];
++  const pw=120+Math.random()*110;
++  const gap=120+Math.random()*150;                 // 边缘间距，保持在可跳范围内
++  const px=prev.x+prev.w+gap;
++  const dy=(Math.random()*2-1)*(60+Math.random()*70); // 有上有下
++  let py=clamp(prev.y+dy,GROUND_Y-360,GROUND_Y-90);
++  G.platforms.push({x:px,y:py,w:pw,h:18});
++  // 偶尔在平台上放一个飞行小怪（仅配置含飞行怪的关）
++  if(cfg.enemies&&cfg.enemies.length&&Math.random()<0.34){
++   const t=cfg.enemies[Math.floor(Math.random()*cfg.enemies.length)];
++   const e=makeEnemy(t,px+pw/2);
++   if(e){ e.baseY=py-90-Math.random()*40; e.y=e.baseY; G.obstacles.push(e); }
++  }
++  G.nextPlatX=px+pw;
++ }
++ // 清掉远后方平台
++ G.platforms=G.platforms.filter(pl=>pl.x+pl.w>G.camX-300);
++}
++
+ function spawnObstacles(){
+  const cfg=G.stageConfig;
+  if(!cfg)return;
++ if(G.ropeMode){spawnRopeObstacles();return;}
++ if(G.floatMode){spawnFloatPlatforms();return;}
+  let attempts=0;
+  while(G.nextObsX<G.camX+W+500&&attempts<12){
+@@ -1628,4 +2001,14 @@ function updateObstacles(dt){
+  for(const o of G.obstacles){
+   if(o.dead)continue;
++  // 叠罗汉：整列固定在绳上方，不走 AI，只作为障碍柱
++  if(o.stack){
++   if(o.x<G.camX-500)o.dead=true;
++   continue;
++  }
++  // 绳索关：强制小怪待在自己那一侧（绳上 / 绳下）
++  if(G.ropeMode&&o.lane&&o.lane!=='both'){
++   if(o.lane==='top')o.y=G.ropeY-(o.h||54);
++   else o.y=G.ropeY+24;
++  }
+   const sx=o.x-G.camX;   // 屏幕坐标（用于判断触发）
+ 
+@@ -2066,6 +2449,16 @@ function updateObstacles(dt){
+    }
+    if(o.ventT>0){
+-    const fr={x:o.x+o.w/2-16,y:GROUND_Y-MAGMA_H,w:32,h:MAGMA_H};
+-    if(rectsOverlap(playerRect(),fr))hurtPlayer();
++    let fr;
++    if(G.ropeMode){
++      // 绳索关：绳上的向上喷、绳下的向下喷（只覆盖自己那一侧）
++      const bx=o.x+o.w/2;
++      if(o.lane==='bottom')fr={x:bx-16,y:G.ropeY,w:32,h:MAGMA_H};
++      else fr={x:bx-16,y:G.ropeY-MAGMA_H,w:32,h:MAGMA_H};
++      if(o.lane==='bottom'&&player.ropeSide!==-1)fr=null;
++      if(o.lane!=='bottom'&&player.ropeSide!==1)fr=null;
++    }else{
++      fr={x:o.x+o.w/2-16,y:GROUND_Y-MAGMA_H,w:32,h:MAGMA_H};
++    }
++    if(fr&&rectsOverlap(playerRect(),fr))hurtPlayer();
+    }
+    if(G.verticalMode&&(o.y+G.camY)>H+420)o.dead=true;
+@@ -2310,4 +2703,11 @@ function checkCollisions(){
+  for(const o of G.obstacles){
+   if(o.dead||o.hit)continue;
++  if(o.type==='ropeGap')continue;                 // 绳索缺口：不判定，靠掉下去
++  if(G.ropeMode&&o.lane&&o.lane!=='both'&&
++     o.lane!==(player.ropeSide===1?'top':'bottom'))continue;   // 绳索：只判同侧
++  if(o.type==='ropeSpike'||o.type==='ropeBlock'||o.type==='ropeHang'||o.type==='ropeHangLong'){
++   if(rectsOverlap(pr,{x:o.x,y:o.y,w:o.w,h:o.h})){o.hit=true;hurtPlayer();}
++   continue;
++  }
+   if(o.type==='pit'||o.type==='lavaPool')continue;
+   if(o.type==='platform')continue;
+@@ -2509,29 +2909,42 @@ function drawMagma(o,x,y){
+  ctx.fillStyle='#7a2a10';
+  ctx.fillRect(Math.round(x+3),Math.round(y+3),o.w-6,o.h-6);
+- // 背甲
++ // 背甲（绳索关挂在绳下时，喷口朝下）
++ const shellDown=G.ropeMode&&o.lane==='bottom';
++ const shellY=shellDown?(y+o.h-6):(y-8);
+  ctx.fillStyle='#2a0a04';
+- ctx.fillRect(Math.round(x+4),Math.round(y-8),o.w-8,14);
++ ctx.fillRect(Math.round(x+4),Math.round(shellY),o.w-8,14);
+  // 背甲熔岩裂纹
+  ctx.globalAlpha=0.5+Math.sin(G.t*6+o.x)*0.4;
+  ctx.fillStyle=o.ventT>0?'#ffe066':'#ff6b3d';
+- ctx.fillRect(Math.round(x+8),Math.round(y-4),o.w-16,5);
++ ctx.fillRect(Math.round(x+8),Math.round(shellY+4),o.w-16,5);
+  ctx.globalAlpha=1;
+- // 眼睛
++ // 眼睛（挂在绳下时眼睛下移，保持可见）
++ const eyeY=shellDown?(y+o.h-24):(y+16);
+  ctx.fillStyle='#ffe066';
+- ctx.fillRect(Math.round(x+7),Math.round(y+16),6,5);
+- ctx.fillRect(Math.round(x+o.w-13),Math.round(y+16),6,5);
++ ctx.fillRect(Math.round(x+7),Math.round(eyeY),6,5);
++ ctx.fillRect(Math.round(x+o.w-13),Math.round(eyeY),6,5);
+  // 喷发的火柱
+  if(o.ventT>0){
+-  const gy0=GROUND_Y+G.camY,hh=MAGMA_H;
+-  const grd=ctx.createLinearGradient(0,gy0-hh,0,gy0);
+-  grd.addColorStop(0,'#fff3c4');
+-  grd.addColorStop(0.45,'#ffb703');
+-  grd.addColorStop(1,'#ff3d1a');
+-  ctx.fillStyle=grd;
+-  ctx.fillRect(Math.round(cx-16),Math.round(gy0-hh),32,hh);
++  // 绳索关：以绳子为界，绳上的向上喷、绳下的向下喷
++  const rope=G.ropeMode;
++  const down=rope&&o.lane==='bottom';
++  const base=rope?G.ropeY:GROUND_Y;
++  const hh=MAGMA_H;
++  // 渐变方向：从火焰末端（淡）到根部（深）
++  const yy0=(down?(base+hh):(base-hh))+G.camY;
++  const yy1=base+G.camY;
++  const gd=ctx.createLinearGradient(0,yy0,0,yy1);
++  gd.addColorStop(0,'#fff3c4');
++  gd.addColorStop(0.45,'#ffb703');
++  gd.addColorStop(1,'#ff3d1a');
++  ctx.fillStyle=gd;
++  ctx.fillRect(Math.round(cx-16),Math.round(yy0),32,hh);
+   ctx.globalAlpha=0.4;
+   ctx.fillStyle='#ff8b3d';
+-  ctx.fillRect(Math.round(cx-24),Math.round(gy0-hh),48,hh);
++  ctx.fillRect(Math.round(cx-24),Math.round(yy0),48,hh);
+   ctx.globalAlpha=1;
++  // 背甲喷口的火光（确认喷口朝向）
++  ctx.fillStyle='#ffe066';
++  ctx.fillRect(Math.round(cx-10),Math.round(yy1+(down?0:-4)),20,4);
+  }
+ }
+@@ -2969,7 +3382,84 @@ function drawRockfall(o,x,y){
+ }
+ 
++// ==================== 绳索关绘制 ====================
++function drawRope(){
++ if(!G.ropeMode)return;
++ const ry=G.ropeY;
++ const gaps=G.obstacles.filter(o=>!o.dead&&o.type==='ropeGap').sort((a,b)=>a.x-b.x);
++ const x0=G.camX-120,x1=G.camX+W+120;
++ const segs=[];
++ let cur=x0;
++ for(const g of gaps){
++  if(g.x+g.w<cur)continue;
++  if(g.x>x1)break;
++  if(g.x>cur)segs.push([cur,Math.min(g.x,x1)]);
++  cur=Math.max(cur,g.x+g.w);
++ }
++ if(cur<x1)segs.push([cur,x1]);
++ ctx.save();
++ ctx.lineCap='round';
++ for(const sg of segs){
++  const a=sg[0],b=sg[1];
++  if(b-a<3)continue;
++  const path=()=>{
++   ctx.beginPath();
++   for(let wx=a;wx<=b;wx+=14){
++    const sag=Math.sin(wx*0.012+G.t*1.2)*3;
++    if(wx===a)ctx.moveTo(wx-G.camX,ry+sag);else ctx.lineTo(wx-G.camX,ry+sag);
++   }
++  };
++  ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.lineWidth=10;path();ctx.stroke();
++  ctx.strokeStyle='#c9a227';ctx.lineWidth=6;path();ctx.stroke();
++  ctx.strokeStyle='#ffd166';ctx.lineWidth=2;
++  ctx.beginPath();
++  for(let wx=a;wx<=b;wx+=14){
++   const sag=Math.sin(wx*0.012+G.t*1.2)*3;
++   if(wx===a)ctx.moveTo(wx-G.camX,ry+sag-2);else ctx.lineTo(wx-G.camX,ry+sag-2);
++  }
++  ctx.stroke();
++  ctx.fillStyle='#8a6b12';
++  for(let wx=Math.ceil(a/70)*70;wx<b;wx+=70)ctx.fillRect(wx-G.camX-2,ry-4,4,9);
++ }
++ // 缺口两端的断头
++ ctx.fillStyle='#ff6b6b';
++ for(const g of gaps){
++  const gx=g.x-G.camX;
++  if(gx<-40||gx>W+40)continue;
++  ctx.fillRect(gx-3,ry-4,3,10);
++  ctx.fillRect(gx+g.w,ry-4,3,10);
++ }
++ ctx.restore();
++}
++function drawRopeHazard(o,x,y){
++ if(o.type==='ropeSpike'){
++  ctx.fillStyle='#c9d1e0';
++  for(let i=0;i<3;i++){
++   const sx=x+i*10;
++   ctx.beginPath();ctx.moveTo(sx,y+o.h);ctx.lineTo(sx+5,y+6);ctx.lineTo(sx+10,y+o.h);ctx.closePath();ctx.fill();
++  }
++  ctx.fillStyle='#ff5c7a';ctx.fillRect(x,y+o.h-4,o.w,4);
++ }else if(o.type==='ropeBlock'){
++  ctx.fillStyle='#6b4a2a';ctx.fillRect(x,y,o.w,o.h);
++  ctx.fillStyle='#8a6338';ctx.fillRect(x,y,o.w,7);
++  ctx.strokeStyle='#3a2415';ctx.lineWidth=2;ctx.strokeRect(x,y,o.w,o.h);
++  ctx.fillStyle='#ff5c7a';
++  for(let i=0;i<4;i++)ctx.fillRect(x+4,y+34+i*46,o.w-8,4);
++ }else if(o.type==='ropeHang'){
++  ctx.strokeStyle='#9aa0b0';ctx.lineWidth=3;
++  ctx.beginPath();ctx.moveTo(x+o.w/2,y);ctx.lineTo(x+o.w/2,y+o.h*0.45);ctx.stroke();
++  ctx.fillStyle='#ff5c7a';
++  ctx.beginPath();
++  ctx.moveTo(x,y+o.h*0.45);ctx.lineTo(x+o.w,y+o.h*0.45);ctx.lineTo(x+o.w/2,y+o.h);ctx.closePath();ctx.fill();
++ }else if(o.type==='ropeHangLong'){
++  ctx.strokeStyle='#9aa0b0';ctx.lineWidth=4;
++  ctx.beginPath();ctx.moveTo(x+o.w/2,y);ctx.lineTo(x+o.w/2,y+o.h-28);ctx.stroke();
++  ctx.fillStyle='#ff3b5c';ctx.fillRect(x+2,y+o.h*0.34,o.w-4,o.h*0.66);
++  ctx.fillStyle='#ffb3c1';ctx.fillRect(x+2,y+o.h*0.34,o.w-4,4);
++ }
++}
+ function drawHazard(o){
+  const x=o.x-G.camX;
+  const y=o.y+G.camY;
++ if(o.type==='ropeSpike'||o.type==='ropeBlock'||o.type==='ropeHang'||o.type==='ropeHangLong'){drawRopeHazard(o,x,y);return;}
+  if(o.type==='tripVine'){drawTripVine(o,x,y);return;}
+  if(o.type==='vent'){drawVent(o,x,y);return;}
+@@ -3230,6 +3720,32 @@ function drawPlayer(){
+  const sy=p.worldY+G.camY;
+ 
++ // 雷盾光环（优先绘制，不受无敌闪烁影响）
++ if(p.shieldT>0){
++  const a=0.45+Math.sin(G.t*16)*0.22;
++  const cx=sx, cy=sy+p.h/2;
++  ctx.save();
++  ctx.globalAlpha=a*0.4;
++  ctx.fillStyle='#9be8ff';
++  ctx.beginPath();ctx.arc(cx,cy,42,0,Math.PI*2);ctx.fill();
++  ctx.globalAlpha=a;
++  ctx.strokeStyle='#9be8ff';
++  ctx.lineWidth=4;
++  ctx.beginPath();ctx.arc(cx,cy,42,0,Math.PI*2);ctx.stroke();
++  ctx.globalAlpha=Math.max(0,a);
++  ctx.strokeStyle='#ffffff';
++  ctx.lineWidth=2;
++  for(let k=0;k<8;k++){
++   const ang=G.t*4+k*Math.PI/4;
++   const r1=42, r2=50+Math.sin(G.t*20+k)*6;
++   ctx.beginPath();
++   ctx.moveTo(cx+Math.cos(ang)*r1,cy+Math.sin(ang)*r1);
++   ctx.lineTo(cx+Math.cos(ang)*r2,cy+Math.sin(ang)*r2);
++   ctx.stroke();
++  }
++  ctx.restore();
++ }
++
+  // 无敌闪烁
+- if(p.invuln>0&&!cheatMode&&Math.floor(p.invuln*26)%2===0)return;
++ if(p.invuln>0&&!cheatMode&&Math.floor(p.invuln*26)%2===0&&!p.shieldT)return;
+ 
+  // 地面阴影
+@@ -3295,4 +3811,7 @@ function drawPlayer(){
+  ctx.translate(Math.round(sx),Math.round(sy+p.h));
+  if(p.sliding)ctx.rotate(-0.16);   // 滑铲后仰
++ if(G.ropeMode&&p.ropeSide===-1){  // 挂在绳下：整个人上下颠倒
++  ctx.translate(0,-p.h/2);ctx.scale(1,-1);ctx.translate(0,p.h/2);
++ }
+  ctx.scale(sqx,sqy);
+  ctx.drawImage(
+@@ -3568,4 +4087,11 @@ function drawGround(){
+  const ch=chapterOf(G.chapterId);
+  const gy=GROUND_Y+G.camY;
++ if(G.floatMode){
++  const ag=ctx.createLinearGradient(0,gy,0,H);
++  ag.addColorStop(0,'rgba(8,5,18,0.0)');
++  ag.addColorStop(1,ch.groundBg);
++  ctx.fillStyle=ag;ctx.fillRect(0,gy,W,H-gy);
++  return;
++ }
+  ctx.save();
+  // 地面底色
+@@ -3750,8 +4276,15 @@ function startBoss(){
+  G.bossTriggered=true;
+  G.obstacles=[];
++ // ===== 隐藏BOSS 镇狱幽魇：绳上决战，绳子不断 =====
++ const isZhenyu=(G.stageConfig.bossKind==='zhenyu');
++ if(isZhenyu){
++  G.ropeMode=true;G.ropeY=ROPE_Y;G.ropeSolid=true;
++  player.worldY=G.ropeY-PLAYER_H;player.ropeSide=1;player.onGround=true;
++  player.vy=0;player.jumps=0;player.h=PLAYER_H;player.diving=false;
++ }
+  // 进场时清掉跑图机制状态（翻转岩层 / 塌陷口 / 眩晕）
+  G.crustPhase='off';G.crustY=0;G.crustBoss=false;G.crustT=9999;
+  G.floorHoles=[];G.stunT=0;G.windPush=0;
+- if(player.worldY+player.h!==GROUND_Y){
++ if(!isZhenyu&&player.worldY+player.h!==GROUND_Y){
+   if(player.sliding){player.sliding=false;player.h=PLAYER_H;}
+   player.worldY=GROUND_Y-player.h;player.vy=0;player.onGround=true;player.jumps=0;
+@@ -3783,4 +4316,8 @@ function startBoss(){
+   name:ch.bossName,
+   colors:ch.bossColors,
++  kind:isZhenyu?'zhenyu':'normal',
++  phase:1,
++  cannons:[],orbs:[],
++  arcTimer:0,
+   // 森罗喉特有
+   vineWall:null,
+@@ -3788,8 +4325,12 @@ function startBoss(){
+   dashT:0,
+  };
+- G.boss.homeX=G.camX+800;
+- G.banner='BOSS · '+ch.bossName;
++ if(isZhenyu){ G.boss.x=G.camX+W*0.5-75; G.boss.y=G.ropeY-250; G.boss.homeX=G.boss.x;
++  G.boss.colors={body:'#0d3b1e',bodyLt:'#1f6b3a',shadow:'#07210f',gold:'#39ff88',eye:'#aaffcc'};
++  G.boss.name='镇狱幽魇';
++ } else G.boss.homeX=G.camX+800;
++ G.banner='BOSS · '+(isZhenyu?'镇狱幽魇':ch.bossName);
+  G.bannerT=2.2;
+  G.shake=20;
++ if(!isZhenyu)G.platforms=[];
+ }
+ 
+@@ -4107,4 +4648,17 @@ function bossAttack(){
+  }
+ 
++ // ===== 森罗喉·新：天降巨树（锁定玩家落点砸下，命中定住 1.8s）=====
++ else if(mode==='treeDrop'){
++  SFX.vine();
++  showMsg('🌲 天降巨树！躲开落点',1.8);
++  const tx=clamp(player.worldX+PLAYER_W/2,G.camX+110,G.camX+W-110);
++  G.bullets.push({
++   type:'treeDrop',x:tx,y:player.worldY-600,
++   vx:0,vy:760,
++   w:92,h:230,rot:0,t:0,warnT:0.8,
++   life:5,color:'#8b5a2b'
++  });
++ }
++
+  // ===== 森罗喉·新：根须地刺浪（依次冒起，留出跳跃间隙）=====
+  else if(mode==='rootWave'){
+@@ -4333,16 +4887,20 @@ function updateBoss(dt){
+ 
+  // 攻击节奏（比原来更慢一点，配合弹幕冷却 = 明显错开）
+- b.attackTimer-=dt;
+- if(b.attackTimer<=0&&b.safeGap<=0){
+-  bossAttack();
+-  const rage=1-(b.hp/b.maxHp)*0.4;
+-  b.attackTimer=(1.7+Math.random()*0.7)*rage;
++ if(b.kind==='zhenyu'){
++  updateZhenyu(b,dt);
++ }else{
++  b.attackTimer-=dt;
++  if(b.attackTimer<=0&&b.safeGap<=0){
++   bossAttack();
++   const rage=1-(b.hp/b.maxHp)*0.4;
++   b.attackTimer=(1.7+Math.random()*0.7)*rage;
++  }
+  }
+ 
+- // 能量球生成
++ // 能量球生成（隐藏 BOSS 也会刷，供玩家攒手里剑）
+  b.ballTimer-=dt;
+  if(b.ballTimer<=0){
+   spawnBall();
+-  b.ballTimer=1.6+Math.random();
++  b.ballTimer=(b.kind==='zhenyu'?(1.1+Math.random()*0.6):(1.6+Math.random()));
+  }
+ 
+@@ -4358,5 +4916,5 @@ function updateBoss(dt){
+    showMsg('✔ 甩掉了寄生种子',1.2);
+   }
+-  // 5 秒后变成小怪
++  // 种子时间到：定住玩家 0.8 秒并长成寄生藤
+   else if(b.seedOnPlayer.t>=b.seedOnPlayer.maxT){
+    G.obstacles.push({
+@@ -4367,4 +4925,9 @@ function updateBoss(dt){
+    });
+    b.seedOnPlayer=null;
++   G.stunT=Math.max(G.stunT,0.8);
++   G.shake=Math.max(G.shake,10);
++   addParticles(player.worldX+PLAYER_W/2,player.worldY+player.h/2,26,'#7fff8b',90,300);
++   showMsg('🌱 寄生种子发作 · 定住 0.8 秒',1.8);
++   SFX.vine();
+   }
+  }
+@@ -4484,4 +5047,26 @@ function updateBoss(dt){
+    continue;
+   }
++  // ===== 森罗喉：天降巨树（落点预警 → 砸下，命中定住 1.8s）=====
++  if(bl.type==='treeDrop'){
++   if(bl.warnT>0){bl.warnT-=dt;continue;}
++   bl.y+=bl.vy*dt;
++   bl.rot=(bl.rot||0)+dt*1.6;
++   const tr={x:bl.x-bl.w/2+10,y:bl.y-bl.h*0.45,w:bl.w-20,h:bl.h*0.9};
++   if(rectsOverlap(pr,tr)){
++    G.stunT=1.8;
++    hurtPlayer();
++    G.shake=Math.max(G.shake,18);
++    addParticles(bl.x,bl.y,30,'#7fff8b',120,340);
++    showMsg('🌲 被巨树砸中 · 定住 1.8 秒',1.8);
++    G.bullets.splice(i,1);
++    continue;
++   }
++   if(bl.y+bl.h*0.5>=GROUND_Y){
++    G.shake=Math.max(G.shake,12);
++    addParticles(bl.x,GROUND_Y-12,22,'#8b5a2b',100,320);
++    G.bullets.splice(i,1);
++   }
++   continue;
++  }
+   // ===== 倒木：旋转滚动 =====
+   if(bl.type==='timber'){
+@@ -4489,4 +5074,68 @@ function updateBoss(dt){
+   }
+ 
++  // ===== 镇狱幽魇：绿色激光预警 / 光束（照过来而非一下出现）=====
++  if(bl.type==='gwarn'||bl.type==='gwarn_h'){
++   bl.life-=dt;
++   if(bl.life<=0){
++    G.bullets.push({type:bl.type==='gwarn'?'gbeam':'gbeam_h',
++                    x:bl.x,y:bl.y,w:bl.w,horiz:bl.horiz,life:0.85,color:'#39ff88'});
++    G.bullets.splice(i,1);continue;
++   }
++  }
++  if(bl.type==='gbeam'||bl.type==='gbeam_h'){
++   bl.life-=dt;
++   let rrect;
++   if(bl.horiz)rrect={x:G.camX,y:(bl.y!=null?bl.y:player.worldY+player.h/2)-bl.w/2,w:W,h:bl.w};
++   else rrect={x:bl.x-bl.w/2+4,y:0,w:bl.w-8,h:H};
++   if(rectsOverlap(pr,rrect))hurtPlayer();
++   if(bl.life<=0)G.bullets.splice(i,1);
++   continue;
++  }
++
++  // ===== 镇狱幽魇：激光炮射出的旋转扫描射线（粗、有伤害）=====
++  if(bl.type==='gsweep'){
++   bl.life-=dt;
++   bl.ang+=bl.spin*dt;
++   const cxx=Math.cos(bl.ang), syy=Math.sin(bl.ang);
++   for(let d=30;d<bl.len;d+=20){
++    const qx=bl.ox+cxx*d, qy=bl.oy+syy*d;
++    if(qx>pr.x&&qx<pr.x+pr.w&&qy>pr.y&&qy<pr.y+pr.h){ hurtPlayer(); break; }
++   }
++   if(bl.life<=0)G.bullets.splice(i,1);
++   continue;
++  }
++  // ===== 镇狱幽魇：绿色飞剑（可延迟顺序发射 / 追踪）=====
++  if(bl.type==='gsword'){
++   bl.life-=dt;
++   if(bl.delay>0){
++    bl.delay-=dt;
++    bl.rot=(bl.rot||0)+dt*2.2;
++   }else{
++    if(!bl.launched){
++     bl.launched=true;
++     if(bl.homing){
++      const a=Math.atan2((player.worldY+player.h/2)-bl.y,(player.worldX+PLAYER_W/2)-bl.x);
++      bl.vx=Math.cos(a)*500; bl.vy=Math.sin(a)*500; bl.rot=a;
++     }else if(bl.rowSpeed){
++      bl.vx=bl.rowSpeed; bl.vy=0;
++      bl.rot=(bl.rowSpeed>0)?0:Math.PI;
++     }
++    }
++    bl.x+=bl.vx*dt;
++    bl.y+=bl.vy*dt;
++    if(bl.homing)bl.rot=Math.atan2(bl.vy,bl.vx);
++   }
++   if(circleRectHit(bl,pr,0.85)){
++    hurtPlayer();
++    addParticles(bl.x,bl.y,10,'#7dffb0',40,200);
++    G.bullets.splice(i,1);
++    continue;
++   }
++   if(bl.life<=0||bl.x<G.camX-500||bl.x>G.camX+W+500||bl.y<-400||bl.y>H+400){
++    G.bullets.splice(i,1);
++   }
++   continue;
++  }
++
+   bl.x+=bl.vx*dt;
+   bl.y+=bl.vy*dt;
+@@ -4542,5 +5191,5 @@ function damageBoss(dmg){
+  const b=G.boss;
+  if(!b||b.hp<=0)return;
+- b.hp-=dmg;
++ b.hp-=dmg+SHOP.bossDmg*2;   // 商店：对BOSS伤害 +2/级
+  b.hitFlash=0.18;
+  G.shake=10;
+@@ -4582,9 +5231,222 @@ function damageBoss(dmg){
+ function spawnBall(){
+  const x=G.camX+80+Math.random()*520;
+- const y=GROUND_Y-45-Math.random()*150;
++ // 绳上作战时贴着绳子生成，保证玩家够得到
++ const y=G.ropeMode?(G.ropeY-24-Math.random()*120):(GROUND_Y-45-Math.random()*150);
+  G.balls.push({x,y,r:14,t:Math.random()*6});
+ }
+ 
+ // 拾取能量球
++// ==================== 镇狱幽魇（隐藏BOSS）专属 AI ====================
++// 不延用其它 BOSS 的攻击方式：绿色弧形剑气 / 激光炮 / 大型绿球 / 二阶段冲击波
++// 巨型绿色弧形剑气（长度约为原来的 5 倍，判定半径同步放大）
++function zhenyuArc(b,count,spread,horizStack){
++ const ox=b.x+b.w/2, oy=b.y+b.h*0.78;
++ const tx=player.worldX+PLAYER_W/2, ty=player.worldY+player.h/2;
++ const base=Math.atan2(ty-oy,tx-ox);
++ const sp=340;
++ for(let k=0;k<count;k++){
++  let a=base,x0=ox,y0=oy;
++  if(horizStack){
++   // 二阶段三连：横向并排（上下错开，同向齐飞）
++   a=base;
++   y0=oy+(k-(count-1)/2)*78;
++   x0=ox-(k-(count-1)/2)*46;
++  }else{
++   a=base+(k-(count-1)/2)*spread;
++  }
++  G.bullets.push({type:'green_arc',x:x0,y:y0,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,
++                  r:46,life:5,color:'#39ff88',rot:0});
++ }
++ SFX.dash(); G.shake=Math.max(G.shake,7);
++}
++// 十六把飞剑圆形包围玩家，顺序射出
++function zhenyuSwordCircle(b,n){
++ const px=player.worldX+PLAYER_W/2, py=player.worldY+player.h/2;
++ const R=235;
++ for(let k=0;k<n;k++){
++  const a=(Math.PI*2*k)/n;
++  G.bullets.push({type:'gsword',
++   x:px+Math.cos(a)*R, y:py+Math.sin(a)*R*0.72,
++   vx:0,vy:0,rot:a+Math.PI/2,delay:k*0.10,
++   homing:true,launched:false,life:6,r:18,color:'#7dffb0'});
++ }
++ showMsg('剑阵 · 十六剑围杀',1.2); SFX.dash();
++}
++// 左右各六把飞剑横向排列，顺序射出
++function zhenyuSwordRow(b,n){
++ const top=G.ropeY-205, bot=G.ropeY-25;
++ for(let k=0;k<n;k++){
++  const y=top+(bot-top)*(n>1?k/(n-1):0.5);
++  G.bullets.push({type:'gsword',x:G.camX-40,y:y,vx:0,vy:0,rot:0,
++   delay:k*0.13,rowSpeed:540,launched:false,life:6,r:18,color:'#7dffb0'});
++  G.bullets.push({type:'gsword',x:G.camX+W+40,y:y,vx:0,vy:0,rot:Math.PI,
++   delay:k*0.13+0.065,rowSpeed:-540,launched:false,life:6,r:18,color:'#7dffb0'});
++ }
++ showMsg('剑列 · 左右夹击',1.2); SFX.dash();
++}
++// 激光炮：本体钉在场上，炮口持续 360° 转向玩家，开火后射出旋转扫描的粗射线
++function zhenyuCannons(b,n,phase){
++ for(let i=0;i<n;i++){
++  const edge=Math.random()<0.55;
++  const axis=Math.random()<0.45;      // 一部分是横向 / 竖向的固定激光
++  b.cannons.push({
++   x:edge?(Math.random()<0.5?G.camX+80:G.camX+W-80):(G.camX+130+Math.random()*(W-260)),
++   y:edge?(G.ropeY-50-Math.random()*170):(44+Math.random()*90),
++   aim:Math.random()*Math.PI*2,
++   // charge 含最后 0.5s「定住不动」的预警时间
++   charge:(phase>=2?0.42:0.62)+Math.random()*0.32+0.5,
++   frozen:false,warned:false,
++   axis,axisH:Math.random()<0.5,
++   fired:false,spins:(Math.random()<0.5?1:-1)
++  });
++ }
++}
++// 大型绿球：全场不断移动 + 追踪玩家 + 碰到立刻锁定开火
++function zhenyuOrbs(b,n){
++ for(let i=0;i<n;i++){
++  const a=Math.random()*Math.PI*2;
++  b.orbs.push({
++   x:G.camX+150+Math.random()*(W-300),
++   y:G.ropeY-215-Math.random()*70,
++   r:54,                                   // 直径比原来大一倍
++   vx:Math.cos(a)*105,vy:Math.sin(a)*78,
++   charge:1.0+Math.random()*0.6,pulse:Math.random()*6,flash:0
++  });
++ }
++}
++function zhenyuEnterPhase2(b){
++ b.phase=2;
++ G.banner='二阶段 · 幽魇怒吼';G.bannerT=2.2;G.shake=24;
++ const sy=G.ropeY-14;
++ for(let i=0;i<6;i++){
++  G.bullets.push({type:'shock',x:G.camX+20+i*40,y:sy,vx:340,vy:0,r:26,life:2.0,color:'#39ff88'});
++  G.bullets.push({type:'shock',x:G.camX+W-20-i*40,y:sy,vx:-340,vy:0,r:26,life:2.0,color:'#39ff88'});
++ }
++ addParticles(b.x+b.w/2,b.y+b.h/2,40,'#39ff88',120,360);
++ SFX.bossHit();
++}
++function updateZhenyu(b,dt){
++ if(b.phase===1&&b.hp<=b.maxHp*0.5)zhenyuEnterPhase2(b);
++ const ph=b.phase;
++ if(b.moveT===undefined){b.dashT=0;b.dashCd=3;b.dashVx=0;b.dashVy=0;b.moveT=Math.random()*6;}
++
++ // ===== BOSS 自身移动：上方巡游 + 周期性拔剑突斩 =====
++ if(b.dashT>0){
++  b.dashT-=dt;
++  b.x+=b.dashVx*dt; b.y+=b.dashVy*dt;
++  if(b.dashT<=0){ b.dashCd=ph>=2?2.4:4.0; }
++ }else{
++  b.dashCd-=dt;
++  b.moveT+=dt;
++  const span=Math.max(60,W-b.w-160);
++  const tx=G.camX+80+(Math.sin(b.moveT*(ph>=2?0.95:0.62))*0.5+0.5)*span;
++  const ty=G.ropeY-250+Math.sin(b.moveT*1.6)*52;
++  b.x+=(tx-b.x)*Math.min(1,dt*2.4);
++  b.y+=(ty-b.y)*Math.min(1,dt*2.0);
++  if(b.dashCd<=0){
++   const px=player.worldX+PLAYER_W/2, py=player.worldY+player.h/2;
++   const a=Math.atan2(py-(b.y+b.h*0.6),px-(b.x+b.w/2));
++   b.dashT=0.55; b.dashVx=Math.cos(a)*640; b.dashVy=Math.sin(a)*640;
++   b.slashT=0.7;
++   showMsg('幽魇拔剑 · 突斩！',0.9); SFX.dash();
++  }
++ }
++ if(b.slashT>0)b.slashT-=dt;
++ // 突进时的近身剑刃判定
++ if(b.dashT>0){
++  const br={x:b.x-14,y:b.y-6,w:b.w+28,h:b.h+34};
++  if(rectsOverlap(playerRect(),br))hurtPlayer();
++ }
++ b.x=Math.max(G.camX-30,Math.min(G.camX+W-b.w+30,b.x));
++ b.y=Math.max(16,Math.min(G.ropeY-96,b.y));
++
++ // ===== 激光炮：炮口锁定玩家 → 定住 0.5s → 射出细激光 =====
++ for(const c of b.cannons){
++  if(c.fired)continue;
++  const py=player.worldY+player.h/2, px=player.worldX+PLAYER_W/2;
++  if(c.charge>0.5){
++   const ta=Math.atan2(py-c.y,px-c.x);
++   let d=ta-c.aim;
++   while(d>Math.PI)d-=Math.PI*2;
++   while(d<-Math.PI)d+=Math.PI*2;
++   c.aim+=Math.max(-3.4*dt,Math.min(3.4*dt,d));
++  }else if(!c.frozen){
++   c.frozen=true;                        // 最后 0.5s 完全不动，给玩家反应时间
++   if(c.axis){
++    c.warned=true;
++    if(c.axisH)G.bullets.push({type:'gwarn_h',x:c.x,y:py,horiz:true,w:13,life:0.5,color:'#39ff88'});
++    else G.bullets.push({type:'gwarn',x:px,y:c.y,horiz:false,w:13,life:0.5,color:'#39ff88'});
++    c.fired=true;
++   }
++  }
++  c.charge-=dt;
++  if(c.charge<=0&&!c.axis&&!c.fired){
++   c.fired=true;
++   const life=ph>=2?1.8:1.35;
++   G.bullets.push({type:'gsweep',ox:c.x,oy:c.y,ang:c.aim,
++     spin:c.spins*(ph>=2?3.3:2.4),len:1400,w:ph>=2?15:12,life:life,color:'#39ff88'});
++  }
++ }
++ b.cannons=b.cannons.filter(c=>!c.fired);
++
++ // ===== 大型绿球：全场游走追踪 → 定住 0.5s → 射出一道激光 → 立刻消失 =====
++ for(const o of b.orbs){
++  const pcx=player.worldX+PLAYER_W/2, pcy=player.worldY+player.h/2;
++  o.pulse+=dt*4;
++  if(o.flash>0)o.flash-=dt;
++  if(o.charge>0.5){                     // 还有 0.5s 以上才开火：正常游走
++   o.x+=o.vx*dt; o.y+=o.vy*dt;
++   const lx=G.camX+80, rx=G.camX+W-80, ty=70, by=G.ropeY-34;
++   if(o.x<lx){o.x=lx;o.vx=Math.abs(o.vx);}
++   if(o.x>rx){o.x=rx;o.vx=-Math.abs(o.vx);}
++   if(o.y<ty){o.y=ty;o.vy=Math.abs(o.vy);}
++   if(o.y>by){o.y=by;o.vy=-Math.abs(o.vy);}
++   const ta2=Math.atan2(pcy-o.y,pcx-o.x);
++   const spd=Math.hypot(o.vx,o.vy)||118;
++   const ca=Math.atan2(o.vy,o.vx);
++   let dd=ta2-ca;
++   while(dd>Math.PI)dd-=Math.PI*2;
++   while(dd<-Math.PI)dd+=Math.PI*2;
++   const na=ca+Math.sign(dd)*Math.min(Math.abs(dd),0.9*dt);
++   o.vx=Math.cos(na)*spd; o.vy=Math.sin(na)*spd;
++   o.aim=ta2;
++  }else{
++   o.frozen=true;                        // 开火前 0.5s 停住不动
++  }
++  // 碰到绿球 → 立刻被锁定（不掉血，白闪 + 击退 + 提前开火）
++  if(Math.hypot(pcx-o.x,pcy-o.y)<o.r+20&&o.flash<=0){
++   o.flash=0.4;
++   if(o.charge>0.55)o.charge=0.55;
++   addParticles(o.x,o.y,18,'#39ff88',95,270);
++   showMsg('被绿球锁定！',0.9);
++   player.worldX+=(player.worldX<o.x?-20:20);
++  }
++  o.charge-=dt;
++  if(o.charge<=0){
++   o.dead=true;                          // 射完激光就消失，不挡视野
++   const fa=(o.aim!=null)?o.aim:Math.atan2(pcy-o.y,pcx-o.x);
++   // 绿球激光比炮台激光更粗、更亮，一眼能区分（白绿芯 + 薄荷外晕）
++   G.bullets.push({type:'gsweep',ox:o.x,oy:o.y,ang:fa,orb:true,
++     spin:0,len:1400,w:ph>=2?24:19,life:ph>=2?0.85:0.7,color:'#ccffe6'});
++   addParticles(o.x,o.y,26,'#aaffcc',110,320);
++   SFX.dash();
++  }
++ }
++ b.orbs=b.orbs.filter(o=>!o.dead);
++ if(b.orbs.length<3&&Math.random()<0.03)zhenyuOrbs(b,1);
++
++ // ===== 攻击节奏 =====
++ b.attackTimer-=dt;
++ if(b.attackTimer<=0){
++  b.atkIdx=(b.atkIdx||0)+1;
++  const m=b.atkIdx%5;
++  if(m===1)zhenyuArc(b,ph>=2?3:1,0.30,ph>=2);
++  else if(m===2)zhenyuCannons(b,ph>=2?8:5,ph);
++  else if(m===3)zhenyuSwordCircle(b,16);
++  else if(m===4)zhenyuSwordRow(b,6);
++  else zhenyuOrbs(b,ph>=2?3:2);
++  b.attackTimer=(ph>=2?(0.62+Math.random()*0.3):(1.0+Math.random()*0.4));
++ }
++}
+ function collectBall(ball){
+  G.shurikens.push({
+@@ -4596,120 +5458,1055 @@ function collectBall(ball){
+ }
+ 
+-// ==================== BOSS 绘制 ====================
+-function drawBoss(){
+- const b=G.boss;
+- if(!b)return;
+- const bx=Math.round(b.x-G.camX);
+- const by=Math.round(b.y+G.camY);
+- const flash=b.hitFlash>0&&Math.floor(b.hitFlash*40)%2===0;
+- const c=b.colors;
+-
+- ctx.globalAlpha=flash?0.55:1;
++// ==================== 大招：火龙卷 ====================
++function updateTornado(dt){
++ const t=G.tornado; if(!t)return;
++ t.life-=dt;
++ t.x+=430*dt;
++ t.hitCd-=dt;
++ t.spin=(t.spin||0)+dt*7;
++ // 命中判定：必须火龙卷的「实体火柱」真正扫到 BOSS 才开始结算
++ if(G.boss&&!G.boss.dead){
++  const core=t.w*0.30;                 // 只用火柱中心实体部分判定，边缘火焰不算
++  const lead=t.x+core, back=t.x-core;
++  const bx=G.boss.x,bw=G.boss.w||150;
++  if(!t.locked&&lead>bx&&back<bx+bw)t.locked=true;
++  if(t.locked&&t.seg<6&&t.hitCd<=0){
++   damageBoss(20);
++   t.seg++;
++   t.hitCd=0.22;
++   addParticles(bx+bw/2,G.boss.y+(G.boss.h||190)/2,18,'#ff8b3d',80,260);
++   G.shake=Math.max(G.shake,8);
++   showMsg('火龙卷命中 '+t.seg+'/6',0.7);
++  }
++ }
++ if(t.life<=0||t.seg>=6||(!t.locked&&t.x>G.camX+W+300))G.tornado=null;
++}
++function drawTornado(){
++ const t=G.tornado; if(!t)return;
++ const cx=t.x-G.camX;
++ const top=14, bot=H-14, span=bot-top;
++ const spin=t.spin||0;
++ ctx.save();
++ // 四层旋转火焰柱（更粗）
++ const cols=['rgba(255,70,10,0.42)','rgba(255,120,30,0.5)','rgba(255,180,60,0.55)','rgba(255,232,150,0.6)'];
++ for(let layer=0;layer<4;layer++){
++  ctx.fillStyle=cols[layer];
++  ctx.beginPath();
++  const segs=16;
++  const ph=spin+layer*0.7;
++  const wf=0.62+0.12*layer;
++  for(let i=0;i<=segs;i++){
++   const yy=top+span*i/segs;
++   const w=t.w/2*wf*(0.62+0.38*Math.sin(i*0.85+ph));
++   if(i===0)ctx.moveTo(cx-w,yy); else ctx.lineTo(cx-w,yy);
++  }
++  for(let i=segs;i>=0;i--){
++   const yy=top+span*i/segs;
++   const w=t.w/2*wf*(0.62+0.38*Math.sin(i*0.85+ph+Math.PI));
++   ctx.lineTo(cx+w,yy);
++  }
++  ctx.closePath();ctx.fill();
++ }
++ // 旋转火花
++ ctx.fillStyle='#fff3c4';
++ for(let i=0;i<26;i++){
++  const yy=top+((i*47+G.t*260)%span);
++  const w=t.w/2*(0.5+0.5*Math.sin(i*0.85+spin));
++  const xx=cx+Math.sin(i*1.3+G.t*9)*w*0.7;
++  ctx.globalAlpha=0.9;
++  ctx.fillRect(Math.round(xx-3),Math.round(yy-3),6,6);
++ }
++ ctx.globalAlpha=1;
++ ctx.restore();
++}
+ 
+- // ===== 熔火魔君：火焰光环 + 上升火星（火山专属）=====
+- if(b.chapterId===1){
+-  ctx.globalAlpha=(flash?0.55:1)*(0.32+Math.sin(G.t*6)*0.18);
+-  const grd4=ctx.createRadialGradient(bx+75,by+90,10,bx+75,by+90,150);
+-  grd4.addColorStop(0,'#ffb703');
+-  grd4.addColorStop(1,'rgba(255,60,20,0)');
+-  ctx.fillStyle=grd4;
+-  ctx.beginPath();ctx.arc(bx+75,by+90,150,0,Math.PI*2);ctx.fill();
+-  ctx.globalAlpha=1;
+-  ctx.fillStyle='#ffe066';
+-  for(let i=0;i<8;i++){
+-   const ex=bx+20+((i*29+((G.t*60)%29))%130);
+-   const ey=by+150-((G.t*90+i*40)%170);
+-   ctx.globalAlpha=0.5;
+-   ctx.fillRect(Math.round(ex),Math.round(ey),3,6);
++// ==================== 细像素贴图工具 ====================
++// 用「像素网格 + 调色板」的方式画 BOSS：每个格子 4px，比之前的大色块细致得多
++function pxNew(w,h,ch){const a=[];for(let r=0;r<h;r++){const row=new Array(w);row.fill(ch||'.');a.push(row);}return a;}
++function pxSet(a,x,y,ch){x=Math.round(x);y=Math.round(y);if(y>=0&&y<a.length&&x>=0&&x<a[0].length)a[y][x]=ch;}
++function pxRect(a,x,y,w,h,ch){
++ for(let r=Math.round(y);r<Math.round(y+h);r++)
++  for(let c=Math.round(x);c<Math.round(x+w);c++)pxSet(a,c,r,ch);
++}
++function pxEllipse(a,cx,cy,rx,ry,ch){
++ for(let r=Math.floor(cy-ry);r<=Math.ceil(cy+ry);r++)
++  for(let c=Math.floor(cx-rx);c<=Math.ceil(cx+rx);c++){
++   const dx=(c-cx)/rx,dy=(r-cy)/ry;
++   if(dx*dx+dy*dy<=1)pxSet(a,c,r,ch);
++  }
++}
++function pxLine(a,x0,y0,x1,y1,ch,w){
++ const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))||1;
++ const th=w||1,o=(th-1)/2;
++ for(let i=0;i<=n;i++){
++  const t=i/n;
++  const x=x0+(x1-x0)*t, y=y0+(y1-y0)*t;
++  if(th<=1)pxSet(a,x,y,ch); else pxRect(a,Math.round(x-o),Math.round(y-o),th,th,ch);
++ }
++}
++function pxTri(a,x0,y0,x1,y1,x2,y2,ch){
++ for(let y=Math.floor(Math.min(y0,y1,y2));y<=Math.ceil(Math.max(y0,y1,y2));y++){
++  const yc=y+0.5;let lo=Infinity,hi=-Infinity;
++  const es=[[x0,y0,x1,y1],[x1,y1,x2,y2],[x2,y2,x0,y0]];
++  for(let k=0;k<3;k++){
++   const ax=es[k][0],ay=es[k][1],bx2=es[k][2],by2=es[k][3];
++   if((ay<=yc&&by2>yc)||(by2<=yc&&ay>yc)){
++    const x=ax+(bx2-ax)*((yc-ay)/(by2-ay));
++    if(x<lo)lo=x; if(x>hi)hi=x;
++   }
++  }
++  if(lo<=hi)for(let x=Math.round(lo);x<=Math.round(hi);x++)pxSet(a,x,y,ch);
++ }
++}
++// 逐行合并同色格子，减少 fillRect 次数（格子里直接存颜色字符串，'.' 为透明）
++function pxDraw(a,ox,oy,cell,pal,alpha){
++ ctx.globalAlpha=alpha;
++ for(let r=0;r<a.length;r++){
++  const row=a[r];
++  let runC=0,runCh=row[0];
++  for(let c=1;c<=row.length;c++){
++   const ch=(c<row.length)?row[c]:null;
++   if(ch===runCh)continue;
++   if(runCh&&runCh!=='.'){
++    ctx.fillStyle=runCh;
++    ctx.fillRect(Math.round(ox+runC*cell),Math.round(oy+r*cell),Math.round((c-runC)*cell),cell);
++   }
++   runCh=ch;runC=c;
+   }
+-  ctx.globalAlpha=flash?0.55:1;
+  }
++ ctx.globalAlpha=1;
++}
+ 
+- // 地面阴影
+- ctx.fillStyle='rgba(0,0,0,0.5)';
+- ctx.beginPath();
+- ctx.ellipse(bx+75,GROUND_Y-2+G.camY,88,16,0,0,Math.PI*2);
+- ctx.fill();
++// ==================== BOSS 独立贴图（每章形态完全不同）====================
++// —— 序章「影 · 武士将军」：兜盔 + 三日月前立 + 鬼面 + 大袖 + 草摺 + 竖持太刀 ——
++function bossArtGeneral(b,bx,by,c,A){
++ const a=pxNew(36,46,'.');
++ const P={o:'#12030c',d:'#4a0f22',m:'#7a1c36',l:'#a8304f',g:'#ffd166',h:'#ffe9a8',
++          e:'#ff3355',w:'#fff2f2',s:'#cfd6e6',t:'#79839c',k:'#1b0510'};
++ // 右侧竖持的太刀（刃向上）
++ pxRect(a,33,4,2,33,P.t);pxRect(a,33,4,1,33,P.s);pxRect(a,33,4,1,20,P.w);
++ pxTri(a,32,4,36,4,34,0,P.w);
++ pxRect(a,32,36,4,1,P.g);pxRect(a,33,37,2,7,P.o);
++ // 兜盔
++ pxEllipse(a,18,10,10,7,P.d);pxEllipse(a,18,10,8,5,P.m);
++ pxRect(a,17,3,2,8,P.g);
++ pxTri(a,13,8,23,8,18,0,P.g);pxTri(a,15,6,21,6,18,2,P.h);
++ pxLine(a,11,7,4,1,P.g,3);pxLine(a,25,7,32,1,P.g,3);
++ // 錣（颈甲，逐层外扩）
++ for(let r=14;r<21;r++){const ww=13+(r-14)*2;pxRect(a,18-Math.round(ww/2),r,ww,1,(r%2)?P.g:P.d);}
++ // 鬼面
++ pxRect(a,12,10,12,12,P.k);pxRect(a,13,11,10,10,P.d);
++ pxRect(a,13,14,4,3,P.e);pxRect(a,19,14,4,3,P.e);
++ pxRect(a,14,14,2,2,P.w);pxRect(a,20,14,2,2,P.w);
++ pxRect(a,13,18,10,4,P.o);
++ for(let i=0;i<5;i++){pxRect(a,13+i*2,18,1,2,P.w);pxRect(a,14+i*2,20,1,2,P.w);}
++ pxRect(a,15,21,6,3,P.o);                                   // 颈
++ // 大袖（肩甲）
++ for(let i=0;i<4;i++){
++  pxRect(a,3,22+i*2,8,2,(i%2)?P.d:P.m);
++  pxRect(a,25,22+i*2,8,2,(i%2)?P.d:P.m);
++ }
++ // 胴（躯干甲）+ 家纹
++ pxRect(a,11,23,14,11,P.d);pxRect(a,12,24,12,9,P.m);pxRect(a,12,24,12,1,P.l);
++ pxEllipse(a,18,29,3,3,P.g);pxRect(a,17,28,2,2,P.o);
++ // 手臂 + 手套
++ pxRect(a,5,30,5,6,P.d);pxRect(a,6,30,3,5,P.m);
++ pxRect(a,26,30,5,6,P.d);pxRect(a,27,30,3,5,P.m);
++ pxRect(a,5,36,6,3,P.o);pxRect(a,25,36,6,3,P.o);
++ // 草摺（裙甲四片）
++ pxRect(a,10,33,16,1,P.g);
++ for(let i=0;i<4;i++){pxRect(a,10+i*4,34,4,6,(i%2)?P.d:P.m);pxRect(a,10+i*4,34,4,1,P.l);}
++ // 腿甲 + 具足
++ pxRect(a,12,40,5,4,P.d);pxRect(a,19,40,5,4,P.d);
++ pxRect(a,11,43,7,3,P.o);pxRect(a,18,43,7,3,P.o);
++ const bob=Math.sin(G.t*1.7)*2;
++ ctx.save();ctx.translate(0,Math.round(bob));
++ pxDraw(a,bx+3,by+3,4,P,A);
++ ctx.restore();
++ // 怒目发光
++ const eg=Math.min(1,0.55+Math.sin(G.t*8)*0.3+(b.attackGlow>0?0.6:0));
++ ctx.globalAlpha=A*eg;ctx.fillStyle='#ff5566';
++ ctx.fillRect(bx+3+13*4,by+3+14*4+Math.round(bob),16,12);
++ ctx.fillRect(bx+3+19*4,by+3+14*4+Math.round(bob),16,12);
++ ctx.globalAlpha=A;
++}
++// —— 第一章「森罗喉 · 千年树妖」：树根双腿 + 年轮树干 + 树洞 + 藤蔓臂 + 树冠头 ——
++function bossArtTree(b,bx,by,c,A){
++ // 更细的像素（3px 一格 · 48×62），外形重做：树冠华盖 + 树瘤面孔 + 年轮躯干 + 根须双腿
++ const CELL=3, GW=48, GH=62, CX=24;
++ const a=pxNew(GW,GH,'.');
++ const P={o:'#120a03',d:'#2a1c0c',m:'#4a3016',l:'#6b4a22',h:'#8a6231',
++          v:'#2d4d1a',n:'#4a7d2a',f:'#7fff8b',g:'#ffd166',y:'#aaff88',
++          e:'#eaffe0',w:'#fff6d0',k:'#ff6b9d',s:'#bfff00',r:'#ff5a5a',q:'#182c0d'};
++
++ // ===== 树冠华盖：多层叶簇填充（圆润有机）+ 浆果 + 垂藤 =====
++ pxEllipse(a,CX,8,22,8,P.q);
++ for(let i=0;i<40;i++){
++  const ang=Math.PI*2*i/40+((i%2)?0.08:0);
++  const rr=6+(i%5)*4.2;                       // 6 → 23，层层向外铺
++  const ex=CX+Math.cos(ang)*rr, ey=8+Math.sin(ang)*rr*0.6;
++  pxEllipse(a,ex,ey,4,3,(i%3===0)?P.v:((i%3===1)?P.n:P.f));
++ }
++ // 顶部受光叶簇
++ for(let i=0;i<10;i++){
++  const ang=Math.PI*(1+i/9);
++  pxEllipse(a,CX+Math.cos(ang)*10,5+Math.sin(ang)*4,3,2,P.f);
++ }
++ pxEllipse(a,8,4,2,2,P.r);pxEllipse(a,39,6,2,2,P.r);pxEllipse(a,31,2,2,2,P.r);
++ // 冠沿垂下的藤蔓（只挂两侧，不遮脸）+ 发光孢
++ for(const vx of [2,5,9,38,42,45]){
++  const len=4+((vx*3)%5);
++  pxLine(a,vx,13,vx+((vx%2)?1:-1),13+len,P.v,2);
++  pxEllipse(a,vx+((vx%2)?1:-1),14+len,2,2,P.n);
++  pxRect(a,vx+((vx%2)?1:-1),15+len,1,1,P.s);
++ }
++
++ // ===== 头部：树瘤面孔（空心眼窝 + 锯齿大口）=====
++ pxRect(a,13,15,22,14,P.l);
++ pxRect(a,14,16,20,12,P.h);
++ pxRect(a,15,17,18,10,P.l);
++ // 苔藓眉
++ pxRect(a,12,14,24,2,P.v);pxRect(a,13,15,7,1,P.n);pxRect(a,29,15,6,1,P.n);
++ // 眼窝
++ pxEllipse(a,18,21,5,4,P.o);pxEllipse(a,30,21,5,4,P.o);
++ pxRect(a,15,20,6,3,P.y);pxRect(a,27,20,6,3,P.y);
++ pxRect(a,16,20,2,2,P.e);pxRect(a,28,20,2,2,P.e);
++ // 锯齿大口
++ pxRect(a,16,25,16,4,P.o);
++ for(let i=0;i<6;i++){pxRect(a,16+i*3,25,2,2,P.w);pxRect(a,17+i*3,28,2,2,P.w);}
++ // 树皮裂纹
++ pxRect(a,21,17,1,4,P.d);pxRect(a,27,18,1,3,P.d);pxRect(a,19,23,1,2,P.d);
++
++ // ===== 肩部 =====
++ pxRect(a,10,28,28,4,P.m);pxRect(a,11,28,26,2,P.l);
++ pxRect(a,10,31,28,1,P.d);
++
++ // ===== 躯干：年轮树干 + 胸口发光树洞 =====
++ pxRect(a,12,29,24,19,P.d);
++ pxRect(a,13,30,22,17,P.m);
++ pxRect(a,14,30,20,17,P.l);
++ for(let i=0;i<6;i++)pxRect(a,13,32+i*3,22,1,P.d);
++ pxRect(a,14,29,2,19,P.h);            // 左侧受光
++ pxRect(a,33,29,2,19,P.o);            // 右侧背光
++ // 胸口发光树洞
++ pxEllipse(a,CX,40,7,6,P.o);
++ pxEllipse(a,CX,40,5,4,P.g);
++ pxEllipse(a,CX,40,3,2,P.w);
++ // 洞口上沿苔藓 + 缠绕藤蔓
++ pxRect(a,17,34,14,2,P.v);
++ pxLine(a,13,36,17,45,P.v,2);pxLine(a,17,45,14,48,P.v,2);
++ pxLine(a,35,37,32,46,P.v,2);
++ // 根部的毒蘑菇
++ pxEllipse(a,8,45,3,2,P.k);pxRect(a,6,47,5,3,P.w);
++ pxEllipse(a,39,42,3,2,P.k);pxRect(a,37,44,5,3,P.w);
++
++ // ===== 藤蔓双臂：末端爪状枝 + 叶簇 =====
++ for(let s=0;s<2;s++){
++  const dir=s?1:-1;
++  const sx=CX+dir*11, sy=32;
++  const ex=CX+dir*19, ey=38;
++  const hx=CX+dir*21, hy=45;
++  pxLine(a,sx,sy,ex,ey,P.d,5);
++  pxLine(a,ex,ey,hx,hy,P.d,5);
++  pxLine(a,sx,sy,ex,ey,P.m,3);
++  pxLine(a,ex,ey,hx,hy,P.m,3);
++  pxLine(a,sx,sy,ex,ey,P.n,1);
++  for(let k=0;k<4;k++){
++   const t=k/3;
++   pxEllipse(a,sx+(ex-sx)*t-dir*3,sy+(ey-sy)*t-3,3,2,(k%2)?P.n:P.f);
++  }
++  for(let k=0;k<3;k++){
++   const a0=Math.PI*0.5+dir*(k-1)*0.6;
++   pxLine(a,hx,hy,hx+Math.cos(a0)*5,hy+Math.sin(a0)*5,P.l,2);
++   pxEllipse(a,hx+Math.cos(a0)*6,hy+Math.sin(a0)*6,2,2,P.f);
++  }
++ }
+ 
+- // 披风（飘动）
+- const sway=Math.sin(G.t*2.2)*8;
+- ctx.fillStyle=c.shadow;
++ // ===== 根须双腿：上窄下宽 + 抓地分叉 =====
++ for(const LC of [17,31]){
++  for(let r=0;r<11;r++){
++   const hw=3+Math.round(r*0.3);
++   pxRect(a,LC-hw,48+r,hw*2,1,(r%3===0)?P.d:P.m);
++  }
++  pxRect(a,LC-1,49,1,9,P.o);
++  for(let k=0;k<3;k++){
++   const fx=LC-4+k*4;
++   pxRect(a,fx,59,3,2,P.d);
++   pxRect(a,fx-2,58,7,2,P.m);
++  }
++ }
++
++ const bob=Math.sin(G.t*1.5)*2;
++ ctx.save();ctx.translate(0,Math.round(bob));
++ pxDraw(a,bx+3,by+2,CELL,P,A);
++ ctx.restore();
++ // 眼 / 胸口树洞 呼吸光
++ const eg=Math.min(1,0.45+Math.sin(G.t*3)*0.3+(b.attackGlow>0?0.5:0));
++ ctx.globalAlpha=A*eg;
++ ctx.fillStyle='#c9ffd6';
++ ctx.fillRect(bx+3+15*CELL,by+2+20*CELL+Math.round(bob),6*CELL,3*CELL);
++ ctx.fillRect(bx+3+27*CELL,by+2+20*CELL+Math.round(bob),6*CELL,3*CELL);
++ ctx.globalAlpha=A*Math.min(1,0.4+Math.sin(G.t*2.2)*0.35+(b.attackGlow>0?0.45:0));
++ ctx.fillStyle='#ffe9a8';
++ ctx.fillRect(bx+3+20*CELL,by+2+37*CELL+Math.round(bob),8*CELL,6*CELL);
++ ctx.globalAlpha=A;
++}
++// —— 第二章「熔火魔君」：火山锥头 + 喷发口 + 岩石躯干裂谷 + 熔岩柱双臂 + 底部熔岩池 ——
++function bossArtMolten(b,bx,by,c,A){
++ const a=pxNew(36,46,'.');
++ const P={o:'#120502',d:'#2e1408',m:'#4a2410',l:'#6b3818',r:'#ff3c00',v:'#ff6b1a',
++          n:'#ffb703',y:'#fff0a8',w:'#ffffff',e:'#ffe066'};
++ // 底部熔岩池
++ pxRect(a,2,40,32,6,P.o);pxRect(a,3,41,30,4,P.v);
++ for(let i=0;i<8;i++)pxRect(a,4+i*4,42,3,2,(i%2)?P.n:P.y);
++ // 岩石躯干（下宽上窄）
++ for(let r=0;r<24;r++){
++  const w=16+Math.round(r*0.42);
++  pxRect(a,18-Math.round(w/2),16+r,w,1,(r%4===0)?P.d:P.m);
++ }
++ // 裂缝透出的岩浆
++ for(let i=0;i<5;i++)pxRect(a,10+i*4,18+((i*5)%13),1,10,P.o);
++ pxRect(a,12,26,2,10,P.r);pxRect(a,23,23,2,13,P.r);
++ pxRect(a,14,33,9,2,P.v);pxRect(a,15,33,7,1,P.n);
++ // 胸口巨口（岩牙 + 熔岩喉）
++ pxRect(a,11,21,14,10,P.o);
++ pxRect(a,12,25,12,5,P.r);pxRect(a,13,26,10,3,P.n);
++ for(let i=0;i<6;i++){pxRect(a,12+i*2,21,1,3,P.w);pxRect(a,13+i*2,28,1,3,P.w);}
++ // 熔岩柱双臂 + 岩浆拳
++ for(let s=0;s<2;s++){
++  const dir=s?1:-1;
++  pxLine(a,18+dir*8,20,18+dir*15,28,P.d,6);
++  pxLine(a,18+dir*15,28,18+dir*16,35,P.d,6);
++  pxLine(a,18+dir*8,20,18+dir*15,28,P.v,3);
++  pxLine(a,18+dir*15,28,18+dir*16,35,P.v,3);
++  pxEllipse(a,18+dir*16,36,4,4,P.n);pxEllipse(a,18+dir*16,36,2,2,P.y);
++ }
++ // 火山锥头顶
++ pxTri(a,4,17,32,17,18,2,P.d);
++ pxTri(a,9,17,27,17,18,5,P.m);
++ pxTri(a,12,17,24,17,18,8,P.l);
++ // 火山口
++ pxRect(a,13,2,10,5,P.o);pxRect(a,14,3,8,3,P.r);pxRect(a,15,3,6,1,P.y);
++ // 锥体上的裂纹
++ for(let i=0;i<3;i++)pxLine(a,18+(i-1)*3,6,18+(i-1)*6,16,P.o,1);
++ // 炽热双眼
++ pxRect(a,12,9,5,3,P.e);pxRect(a,19,9,5,3,P.e);
++ pxRect(a,13,10,3,2,P.w);pxRect(a,20,10,3,2,P.w);
++ const bob=Math.sin(G.t*2.1)*2;
++ ctx.save();ctx.translate(0,Math.round(bob));
++ pxDraw(a,bx+3,by+3,4,P,A);
++ ctx.restore();
++ // 眼 + 火山口 发光
++ const eg=Math.min(1,0.55+Math.sin(G.t*7)*0.3+(b.attackGlow>0?0.6:0));
++ ctx.globalAlpha=A*eg;
++ ctx.fillStyle='#ff8c1a';
++ ctx.fillRect(bx+3+12*4,by+3+9*4+Math.round(bob),20,12);
++ ctx.fillRect(bx+3+19*4,by+3+9*4+Math.round(bob),20,12);
++ ctx.globalAlpha=A*(0.5+Math.sin(G.t*5)*0.3);
++ ctx.fillStyle='#ffd166';
++ ctx.fillRect(bx+3+13*4,by+3+2*4+Math.round(bob),40,20);
++ ctx.globalAlpha=A;
++}
++
++// 影 · 武士将军（序章）：兜盔 + 大袖 + 太刀
++// —— 序章「影 · 武士将军」：悬浮的巨型鬼面 + 六条持刀暗影臂 + 黑雾下摆（无腿）====
++function bossBodyGeneralV2(b,bx,by,c,A){
++ const t=G.t, cx=bx+75;
++ // 黑雾下摆（取代双腿）
++ for(let i=0;i<5;i++){
++  const yy=by+118+i*15;
++  const w=84-i*8+Math.sin(t*3+i)*9;
++  ctx.globalAlpha=A*(0.34-i*0.05);
++  ctx.fillStyle='#1a0820';
++  ctx.fillRect(Math.round(cx-w/2),Math.round(yy),Math.round(w),17);
++ }
++ ctx.globalAlpha=A;
++ // 背后斜插的巨太刀
++ ctx.save();
++ ctx.translate(cx,by+86);
++ ctx.rotate(-0.62);
++ ctx.fillStyle='#2a0a14';ctx.fillRect(-14,-5,150,10);
++ ctx.fillStyle='#cfd6e6';ctx.fillRect(-6,-3,150,4);
++ ctx.fillStyle=c.gold;ctx.fillRect(-22,-9,20,18);
++ ctx.restore();
++ // 六条暗影臂 + 手中短刀
++ for(let i=0;i<6;i++){
++  const side=(i<3?-1:1), k=i%3;
++  const sw=Math.sin(t*2.4+i*1.1)*11;
++  const ax=cx+side*(78+k*14), ay=by+74+k*30+sw;
++  ctx.strokeStyle='#2a0a14';ctx.lineWidth=14;
++  ctx.beginPath();ctx.moveTo(cx+side*44,by+100);ctx.lineTo(ax,ay);ctx.stroke();
++  ctx.strokeStyle='#5a1226';ctx.lineWidth=7;
++  ctx.beginPath();ctx.moveTo(cx+side*44,by+100);ctx.lineTo(ax,ay);ctx.stroke();
++  ctx.save();
++  ctx.translate(ax,ay);
++  ctx.rotate(side*(0.45+k*0.22)+sw*0.012);
++  ctx.fillStyle='#3a0a14';ctx.fillRect(0,-4,46,8);
++  ctx.fillStyle='#cfd6e6';ctx.fillRect(8,-2,36,3);
++  ctx.fillStyle=c.gold;ctx.fillRect(0,-8,9,15);
++  ctx.restore();
++ }
++ // 巨型鬼面
++ ctx.fillStyle='#3d0a1c';ctx.fillRect(bx+14,by+6,122,118);
++ ctx.fillStyle='#6b1a30';ctx.fillRect(bx+20,by+12,110,106);
++ ctx.fillStyle='#2a0a14';ctx.fillRect(bx+28,by+20,94,90);
++ // 金面具边
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+14,by+6,122,7);ctx.fillRect(bx+14,by+117,122,7);
++ ctx.fillRect(bx+14,by+6,7,118);ctx.fillRect(bx+129,by+6,7,118);
++ // 兜盔前立（三日月）
++ ctx.fillStyle=c.gold;
++ ctx.beginPath();ctx.moveTo(cx-34,by+6);ctx.lineTo(cx,by-24);ctx.lineTo(cx+34,by+6);ctx.closePath();ctx.fill();
++ ctx.fillStyle='#ffe9a8';
++ ctx.beginPath();ctx.moveTo(cx-18,by+4);ctx.lineTo(cx,by-16);ctx.lineTo(cx+18,by+4);ctx.closePath();ctx.fill();
++ // 双角
++ ctx.fillStyle=c.gold;
++ ctx.beginPath();ctx.moveTo(bx+20,by+12);ctx.lineTo(bx-6,by-30);ctx.lineTo(bx+34,by+8);ctx.closePath();ctx.fill();
++ ctx.beginPath();ctx.moveTo(bx+130,by+12);ctx.lineTo(bx+156,by-30);ctx.lineTo(bx+116,by+8);ctx.closePath();ctx.fill();
++ // 怒目
++ const eg=0.6+Math.sin(t*8)*0.3+(b.attackGlow>0?0.6:0);
++ ctx.globalAlpha=A*Math.min(1,eg);
++ ctx.fillStyle=c.eye;ctx.fillRect(bx+36,by+40,32,20);ctx.fillRect(bx+82,by+40,32,20);
++ ctx.fillStyle='#ff2d2d';ctx.fillRect(bx+42,by+45,20,10);ctx.fillRect(bx+88,by+45,20,10);
++ ctx.fillStyle='#ffffff';ctx.fillRect(bx+46,by+47,7,6);ctx.fillRect(bx+92,by+47,7,6);
++ ctx.globalAlpha=A;
++ // 獠牙巨口
++ ctx.fillStyle='#10040a';ctx.fillRect(bx+34,by+76,82,30);
++ ctx.fillStyle='#e8dcdc';
++ for(let i=0;i<9;i++)ctx.fillRect(bx+38+i*9,by+76,5,11);
++ for(let i=0;i<8;i++)ctx.fillRect(bx+42+i*9,by+95,5,-10);
++ // 面部纹路
++ ctx.fillStyle='#8a1f38';
++ ctx.fillRect(bx+28,by+62,10,4);ctx.fillRect(bx+112,by+62,10,4);
++}
++// —— 第一章「森罗喉 · 千年树妖」：会走路的巨树（树干躯干 + 根须腿 + 树冠头 + 藤蔓臂）——
++function bossBodyTreeV2(b,bx,by,c,A){
++ const t=G.t, cx=bx+75;
++ // 根须双腿（分叉树根）
++ for(const s of [0,1]){
++  const rx=bx+34+s*64;
++  ctx.fillStyle='#2a1c0c';
++  ctx.fillRect(rx,by+132,26,50);
++  ctx.fillStyle='#3f2b12';
++  ctx.fillRect(rx+3,by+134,20,46);
++  ctx.fillStyle='#241708';
++  for(let j=0;j<3;j++){
++   const fx=rx+(j-1)*11;
++   ctx.fillRect(fx,by+176,9,16);
++   ctx.fillRect(fx-4,by+186,17,6);
++  }
++ }
++ // 藤蔓手臂（带叶片）
++ for(const s of [0,1]){
++  const side=s?-1:1;
++  const sw=Math.sin(t*1.9+s*2)*12;
++  ctx.strokeStyle='#2d4d1a';ctx.lineWidth=15;
++  ctx.beginPath();
++  ctx.moveTo(cx+side*40,by+72);
++  ctx.quadraticCurveTo(cx+side*86,by+96+sw,cx+side*(96+sw*0.4),by+138+sw);
++  ctx.stroke();
++  ctx.strokeStyle='#4a7d2a';ctx.lineWidth=8;
++  ctx.beginPath();
++  ctx.moveTo(cx+side*40,by+72);
++  ctx.quadraticCurveTo(cx+side*86,by+96+sw,cx+side*(96+sw*0.4),by+138+sw);
++  ctx.stroke();
++  const hx=cx+side*(96+sw*0.4), hy=by+138+sw;
++  for(let j=0;j<4;j++){
++   ctx.fillStyle=j%2?'#7fff8b':'#4a7d2a';
++   ctx.beginPath();
++   ctx.ellipse(hx+Math.cos(j*1.6+t)*16,hy+Math.sin(j*1.6+t)*13,10,6,j*1.1,0,Math.PI*2);
++   ctx.fill();
++  }
++ }
++ // 树干躯干（年轮纹理）
++ ctx.fillStyle='#3f2b12';ctx.fillRect(bx+22,by+58,106,84);
++ ctx.fillStyle='#5a3f1c';ctx.fillRect(bx+28,by+62,94,76);
++ ctx.fillStyle='#33220e';
++ for(let i=0;i<5;i++)ctx.fillRect(bx+30,by+70+i*14,90,4);
++ // 胸口发光树洞
++ const pl=0.5+Math.sin(t*3)*0.5;
++ ctx.fillStyle='#12250a';ctx.fillRect(bx+50,by+92,50,40);
++ ctx.globalAlpha=A*(0.4+pl*0.5);
++ ctx.fillStyle=c.gold;ctx.fillRect(bx+56,by+98,38,28);
++ ctx.globalAlpha=A;
++ // 树冠头部（茂密枝叶）
++ for(let i=0;i<16;i++){
++  const a=(Math.PI*2*i)/16;
++  const rr=48+Math.sin(t*1.5+i)*7;
++  ctx.fillStyle=(i%3===0)?'#4a7d2a':((i%3===1)?'#2d4d1a':'#7fff8b');
++  ctx.beginPath();
++  ctx.ellipse(cx+Math.cos(a)*rr*0.85,by+34+Math.sin(a)*rr*0.62,19,15,a,0,Math.PI*2);
++  ctx.fill();
++ }
++ ctx.fillStyle='#241708';ctx.fillRect(bx+30,by+14,90,44);
++ ctx.fillStyle='#3f2b12';ctx.fillRect(bx+36,by+18,78,36);
++ // 树洞眼（发光）
++ const eg=0.6+Math.sin(t*7)*0.3+(b.attackGlow>0?0.5:0);
++ ctx.globalAlpha=A*Math.min(1,eg);
++ ctx.fillStyle=c.eye;ctx.fillRect(bx+42,by+26,22,14);ctx.fillRect(bx+86,by+26,22,14);
++ ctx.fillStyle='#ffffff';ctx.fillRect(bx+47,by+29,10,7);ctx.fillRect(bx+91,by+29,10,7);
++ ctx.globalAlpha=A;
++ // 苔藓与蘑菇
++ ctx.fillStyle='#7fff8b';
++ ctx.fillRect(bx+34,by+12,26,5);ctx.fillRect(bx+92,by+12,22,5);
++ ctx.fillStyle='#ffd166';
++ ctx.beginPath();ctx.ellipse(bx+112,by+12,9,6,0,0,Math.PI*2);ctx.fill();
++ ctx.fillStyle='#e8dcdc';ctx.fillRect(bx+109,by+14,5,7);
++}
++// —— 第二章「熔火魔君」：一座会移动的活火山（熔岩池 + 巨口 + 火山锥 + 熔岩柱双臂）——
++function bossBodyMoltenV2(b,bx,by,c,A){
++ const t=G.t, cx=bx+75;
++ // 底部熔岩池
++ const boil=Math.sin(t*4)*4;
++ ctx.fillStyle='#3a0f00';ctx.fillRect(bx+8,by+158,134,32);
++ ctx.fillStyle='#ff6b1a';ctx.fillRect(bx+12,by+162+boil*0.4,126,20);
++ ctx.fillStyle='#ffb03a';
++ for(let i=0;i<7;i++){
++  const bx2=bx+16+i*18;
++  ctx.fillRect(bx2,by+166+Math.sin(t*5+i)*5,12,8);
++ }
++ ctx.fillStyle='#fff0a8';
++ for(let i=0;i<5;i++)ctx.fillRect(bx+22+i*22,by+170+Math.sin(t*6+i*2)*4,8,4);
++ // 熔岩柱双臂（末端岩浆拳）
++ for(const s of [0,1]){
++  const side=s?1:-1;
++  const sw=Math.sin(t*2.1+s*1.6)*13;
++  const sx=cx+side*74, sy=by+96+sw;
++  ctx.strokeStyle='#4a1200';ctx.lineWidth=20;
++  ctx.beginPath();ctx.moveTo(cx+side*42,by+78);ctx.lineTo(sx,sy);ctx.stroke();
++  ctx.strokeStyle='#ff6b1a';ctx.lineWidth=10;
++  ctx.beginPath();ctx.moveTo(cx+side*42,by+78);ctx.lineTo(sx,sy);ctx.stroke();
++  ctx.fillStyle='#ffb03a';
++  ctx.beginPath();ctx.arc(sx,sy,17,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle='#fff0a8';
++  ctx.beginPath();ctx.arc(sx,sy,9,0,Math.PI*2);ctx.fill();
++ }
++ // 岩石躯干（带裂缝）
++ ctx.fillStyle='#2e1408';ctx.fillRect(bx+26,by+62,98,100);
++ ctx.fillStyle='#4a2410';ctx.fillRect(bx+32,by+66,86,92);
++ ctx.fillStyle='#1c0c04';
++ ctx.fillRect(bx+34,by+74,82,5);ctx.fillRect(bx+34,by+92,82,5);
++ ctx.fillRect(bx+34,by+110,82,5);ctx.fillRect(bx+34,by+128,82,5);
++ // 裂缝透出的岩浆光
++ ctx.globalAlpha=A*(0.45+Math.sin(t*6)*0.35);
++ ctx.fillStyle='#ff6b1a';
++ ctx.fillRect(bx+40,by+70,6,84);ctx.fillRect(bx+96,by+78,6,76);
++ ctx.fillRect(bx+62,by+96,26,6);
++ ctx.globalAlpha=A;
++ // 巨大熔岩口（锯齿岩牙）
++ ctx.fillStyle='#120502';ctx.fillRect(bx+34,by+96,82,40);
++ ctx.fillStyle='#ff6b1a';ctx.fillRect(bx+38,by+118,74,14);
++ ctx.fillStyle='#ffb03a';ctx.fillRect(bx+42,by+121,66,7);
++ ctx.fillStyle='#e8dcdc';
++ for(let i=0;i<8;i++){ctx.fillRect(bx+38+i*10,by+96,6,13);ctx.fillRect(bx+42+i*10,by+130,6,-11);}
++ // 火山锥头顶（冒烟 + 喷火星）
++ ctx.fillStyle='#2e1408';
+  ctx.beginPath();
+- ctx.moveTo(bx+22,by+42);
+- ctx.lineTo(bx-42+sway,by+105);
+- ctx.lineTo(bx-20+sway*0.6,by+172);
+- ctx.lineTo(bx+30,by+130);
+- ctx.closePath();
+- ctx.fill();
++ ctx.moveTo(bx+18,by+64);ctx.lineTo(cx,by+4);ctx.lineTo(bx+132,by+64);
++ ctx.closePath();ctx.fill();
++ ctx.fillStyle='#4a2410';
+  ctx.beginPath();
+- ctx.moveTo(bx+128,by+42);
+- ctx.lineTo(bx+192-sway,by+105);
+- ctx.lineTo(bx+170-sway*0.6,by+172);
+- ctx.lineTo(bx+120,by+130);
+- ctx.closePath();
+- ctx.fill();
+-
+- // 腿
++ ctx.moveTo(bx+34,by+64);ctx.lineTo(cx,by+18);ctx.lineTo(bx+116,by+64);
++ ctx.closePath();ctx.fill();
++ // 火山口熔岩
++ ctx.fillStyle='#ff6b1a';ctx.fillRect(cx-19,by+8,38,10);
++ ctx.fillStyle='#fff0a8';ctx.fillRect(cx-12,by+10,24,5);
++ // 喷发的火星
++ for(let i=0;i<7;i++){
++  const ph=(t*0.9+i*0.31)%1;
++  const py=by+8-ph*70;
++  ctx.globalAlpha=A*(1-ph);
++  ctx.fillStyle=i%2?'#ffb03a':'#ff6b1a';
++  ctx.fillRect(cx-16+i*6+Math.sin(ph*7+i)*9,py,5,5);
++ }
++ ctx.globalAlpha=A;
++ // 炽热的双眼
++ const eg=0.6+Math.sin(t*8)*0.3+(b.attackGlow>0?0.6:0);
++ ctx.globalAlpha=A*Math.min(1,eg);
++ ctx.fillStyle='#ffe066';ctx.fillRect(bx+44,by+50,24,13);ctx.fillRect(bx+82,by+50,24,13);
++ ctx.fillStyle='#ff2d00';ctx.fillRect(bx+49,by+53,14,7);ctx.fillRect(bx+87,by+53,14,7);
++ ctx.globalAlpha=A;
++}
++// 影 · 武士将军（序章）：兜盔 + 大袖 + 太刀
++function bossBodyGeneral(b,bx,by,c,A){
++ const t=G.t;
++ // 披风
++ const sway=Math.sin(t*2.2)*8;
+  ctx.fillStyle=c.shadow;
+- ctx.fillRect(bx+32,by+138,30,46);
+- ctx.fillRect(bx+88,by+138,30,46);
+- ctx.fillStyle='#10040a';
+- ctx.fillRect(bx+26,by+176,40,14);
+- ctx.fillRect(bx+84,by+176,40,14);
+-
+- // 躯干
++ ctx.beginPath();
++ ctx.moveTo(bx+22,by+42);ctx.lineTo(bx-40+sway,by+108);
++ ctx.lineTo(bx-18+sway*0.6,by+176);ctx.lineTo(bx+30,by+130);
++ ctx.closePath();ctx.fill();
++ ctx.beginPath();
++ ctx.moveTo(bx+128,by+42);ctx.lineTo(bx+190-sway,by+108);
++ ctx.lineTo(bx+168-sway*0.6,by+176);ctx.lineTo(bx+120,by+130);
++ ctx.closePath();ctx.fill();
++ // 腿甲
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+30,by+134,32,52);
++ ctx.fillRect(bx+88,by+134,32,52);
+  ctx.fillStyle=c.body;
+- ctx.fillRect(bx+26,by+68,98,76);
++ for(let r=0;r<4;r++){
++  ctx.fillRect(bx+30,by+138+r*12,32,3);
++  ctx.fillRect(bx+88,by+138+r*12,32,3);
++ }
++ ctx.fillStyle='#0d0410';
++ ctx.fillRect(bx+24,by+180,42,12);
++ ctx.fillRect(bx+84,by+180,42,12);
++ // 躯干分层大甲
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+24,by+64,102,78);
+  ctx.fillStyle=c.bodyLt;
+- ctx.fillRect(bx+30,by+72,90,68);
+- // 胸甲金边
++ ctx.fillRect(bx+28,by+68,94,70);
++ ctx.fillStyle=c.shadow;
++ for(let r=0;r<5;r++)ctx.fillRect(bx+28,by+72+r*13,94,2);
+  ctx.fillStyle=c.gold;
+- ctx.fillRect(bx+50,by+96,50,6);
+-
+- // 头
++ ctx.fillRect(bx+48,by+92,54,5);
++ ctx.fillRect(bx+52,by+99,46,3);
++ ctx.fillRect(bx+72,by+104,6,18);
++ ctx.fillRect(bx+62,by+110,26,4);
++ // 大袖肩甲
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+2,by+58,34,34);
++ ctx.fillRect(bx+114,by+58,34,34);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+4,by+60,30,20);
++ ctx.fillRect(bx+116,by+60,30,20);
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+4,by+80,30,3);
++ ctx.fillRect(bx+116,by+80,30,3);
++ // 兜（头盔）
+  ctx.fillStyle=c.body;
+- ctx.fillRect(bx+42,by+14,66,58);
++ ctx.fillRect(bx+38,by+8,74,58);
+  ctx.fillStyle=c.bodyLt;
+- ctx.fillRect(bx+46,by+18,58,50);
+- // 面罩
+- ctx.fillStyle='#10040a';
+- ctx.fillRect(bx+50,by+40,50,28);
+- // 牙齿
++ ctx.fillRect(bx+42,by+12,66,50);
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+64,by+2,22,6);
++ ctx.fillRect(bx+70,by-4,10,6);
++ // 面颊当て + 獠牙
++ ctx.fillStyle='#0d0410';
++ ctx.fillRect(bx+46,by+38,58,26);
+  ctx.fillStyle='#e8dcdc';
+- for(let i=0;i<5;i++){
+-  ctx.fillRect(bx+56+i*8,by+40,4,7);
+- }
+-
+- // 眼睛发光
+- const eyeGlow=0.55+Math.sin(G.t*8)*0.35+(b.attackGlow>0?0.5:0);
+- ctx.globalAlpha=(flash?0.55:1)*Math.min(1,eyeGlow);
++ for(let i=0;i<6;i++)ctx.fillRect(bx+50+i*9,by+38,4,8);
++ // 眼
++ const eg=Math.min(1,0.55+Math.sin(t*8)*0.3+(b.attackGlow>0?0.5:0));
++ ctx.globalAlpha=A*eg;
+  ctx.fillStyle=c.eye;
+- ctx.fillRect(bx+54,by+26,16,10);
+- ctx.fillRect(bx+84,by+26,16,10);
++ ctx.fillRect(bx+52,by+22,20,11);
++ ctx.fillRect(bx+80,by+22,20,11);
+  ctx.fillStyle='#ff2d2d';
+- ctx.fillRect(bx+58,by+28,8,6);
+- ctx.fillRect(bx+88,by+28,8,6);
++ ctx.fillRect(bx+56,by+24,12,7);
++ ctx.fillRect(bx+84,by+24,12,7);
+  ctx.fillStyle='#ffffff';
+- ctx.fillRect(bx+60,by+29,3,3);
+- ctx.fillRect(bx+90,by+29,3,3);
+- ctx.globalAlpha=flash?0.55:1;
+-
+- // 金角
++ ctx.fillRect(bx+59,by+26,4,4);
++ ctx.fillRect(bx+87,by+26,4,4);
++ ctx.globalAlpha=A;
++ // 太刀
++ ctx.save();
++ ctx.translate(bx+132,by+96);
++ ctx.rotate(-0.5+Math.sin(t*1.5)*0.06);
++ ctx.fillStyle='#2a2f3a';ctx.fillRect(-3,0,7,86);
++ ctx.fillStyle='#dfe7f5';ctx.fillRect(-2,4,5,78);
++ ctx.fillStyle='#ffffff';ctx.fillRect(-1,8,2,70);
++ ctx.fillStyle=c.gold;ctx.fillRect(-6,-8,13,9);
++ ctx.restore();
++}
++// 森罗喉 · 千年树妖（第一章）：粗树干 + 藤蔓 + 树洞核心
++function bossBodyTree(b,bx,by,c,A){
++ const t=G.t;
++ // 根须
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+36,by+132,28,58);
++ ctx.fillRect(bx+86,by+132,28,58);
++ ctx.fillStyle=c.body;
++ for(let i=0;i<5;i++){
++  ctx.fillRect(bx+36+(i%2?12:0),by+140+i*11,16,4);
++  ctx.fillRect(bx+86+(i%2?0:12),by+140+i*11,16,4);
++ }
++ // 躯干树干
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+22,by+58,106,82);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+28,by+62,94,74);
++ ctx.fillStyle=c.shadow;
++ for(let i=0;i<10;i++)ctx.fillRect(bx+28+i*10,by+64,3,70);
++ // 苔藓
+  ctx.fillStyle=c.gold;
++ for(let i=0;i<14;i++){
++  ctx.globalAlpha=A*0.5;
++  ctx.fillRect(bx+30+((i*37)%90),by+66+((i*53)%66),6,4);
++ }
++ ctx.globalAlpha=A;
++ // 树洞核心
++ ctx.globalAlpha=A*(0.5+Math.sin(t*3)*0.3);
++ ctx.fillStyle='#7fff8b';
++ ctx.fillRect(bx+62,by+92,26,22);
++ ctx.globalAlpha=A;
++ ctx.fillStyle='#0d1f08';
++ ctx.fillRect(bx+64,by+94,22,18);
++ // 藤蔓手臂
++ ctx.strokeStyle=c.bodyLt;ctx.lineWidth=9;ctx.lineCap='round';
+  ctx.beginPath();
+- ctx.moveTo(bx+44,by+10);
+- ctx.lineTo(bx+30,by-22);
+- ctx.lineTo(bx+52,by+6);
+- ctx.closePath();
+- ctx.fill();
++ ctx.moveTo(bx+26,by+72);
++ ctx.quadraticCurveTo(bx-8+Math.sin(t*2)*8,by+104,bx+2,by+140);
++ ctx.stroke();
+  ctx.beginPath();
+- ctx.moveTo(bx+106,by+10);
+- ctx.lineTo(bx+120,by-22);
+- ctx.lineTo(bx+98,by+6);
+- ctx.closePath();
+- ctx.fill();
++ ctx.moveTo(bx+124,by+72);
++ ctx.quadraticCurveTo(bx+158-Math.sin(t*2)*8,by+104,bx+148,by+140);
++ ctx.stroke();
++ // 头
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+40,by+10,70,54);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+44,by+14,62,46);
++ const eg=Math.min(1,0.5+Math.sin(t*6)*0.3+(b.attackGlow>0?0.5:0));
++ ctx.globalAlpha=A*eg;
++ ctx.fillStyle='#d8ff8b';
++ ctx.fillRect(bx+52,by+26,18,12);
++ ctx.fillRect(bx+80,by+26,18,12);
++ ctx.fillStyle='#ffffff';
++ ctx.fillRect(bx+57,by+29,7,6);
++ ctx.fillRect(bx+85,by+29,7,6);
++ ctx.globalAlpha=A;
++ ctx.fillStyle='#0d1f08';
++ ctx.fillRect(bx+54,by+44,42,10);
++ // 树杈角
++ ctx.strokeStyle=c.shadow;ctx.lineWidth=7;
++ ctx.beginPath();
++ ctx.moveTo(bx+46,by+12);ctx.lineTo(bx+28,by-20);ctx.lineTo(bx+34,by-4);
++ ctx.moveTo(bx+104,by+12);ctx.lineTo(bx+122,by-20);ctx.lineTo(bx+116,by-4);
++ ctx.stroke();
++ ctx.strokeStyle=c.bodyLt;ctx.lineWidth=4;
++ ctx.beginPath();
++ ctx.moveTo(bx+46,by+12);ctx.lineTo(bx+30,by-16);
++ ctx.moveTo(bx+104,by+12);ctx.lineTo(bx+120,by-16);
++ ctx.stroke();
++}
++// 炽狱 · 熔火魔君（第二章）：熔岩裂纹 + 巨角 + 熔核
++function bossBodyMolten(b,bx,by,c,A){
++ const t=G.t;
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+30,by+132,32,56);
++ ctx.fillRect(bx+88,by+132,32,56);
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+34,by+136,24,48);
++ ctx.fillRect(bx+92,by+136,24,48);
++ ctx.fillStyle='#ff8b3d';
++ for(let i=0;i<4;i++){
++  ctx.fillRect(bx+36+((i*13)%18),by+142+i*12,3,7);
++  ctx.fillRect(bx+94+((i*17)%18),by+142+i*12,3,7);
++ }
++ ctx.fillStyle='#2a0a04';
++ ctx.fillRect(bx+24,by+180,42,14);
++ ctx.fillRect(bx+84,by+180,42,14);
++ // 躯干
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+24,by+60,102,80);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+28,by+64,94,72);
++ ctx.fillStyle='#ff8b3d';
++ for(let i=0;i<12;i++){
++  const px=bx+30+((i*29)%88), py=by+68+((i*41)%64);
++  ctx.globalAlpha=A*(0.55+0.45*Math.sin(t*5+i));
++  ctx.fillRect(px,py,4,9);
++  ctx.fillRect(px+2,py+8,3,6);
++ }
++ ctx.globalAlpha=A;
++ // 熔核
++ ctx.globalAlpha=A*Math.min(1,0.6+Math.sin(t*7)*0.35);
++ ctx.fillStyle='#ffe066';
++ ctx.beginPath();ctx.arc(bx+75,by+100,17,0,Math.PI*2);ctx.fill();
++ ctx.fillStyle='#ff3d1a';
++ ctx.beginPath();ctx.arc(bx+75,by+100,11,0,Math.PI*2);ctx.fill();
++ ctx.globalAlpha=A;
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+46,by+86,58,6);
++ // 大肩甲
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx-2,by+52,38,36);
++ ctx.fillRect(bx+114,by+52,38,36);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+2,by+56,30,22);
++ ctx.fillRect(bx+118,by+56,30,22);
++ ctx.fillStyle='#ff8b3d';
++ ctx.fillRect(bx+2,by+76,30,4);
++ ctx.fillRect(bx+118,by+76,30,4);
++ // 恶魔头 + 巨角
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+40,by+6,70,56);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+44,by+10,62,48);
++ ctx.fillStyle=c.gold;
++ ctx.beginPath();
++ ctx.moveTo(bx+42,by+12);ctx.lineTo(bx+16,by-30);ctx.lineTo(bx+50,by+4);
++ ctx.closePath();ctx.fill();
++ ctx.beginPath();
++ ctx.moveTo(bx+108,by+12);ctx.lineTo(bx+134,by-30);ctx.lineTo(bx+100,by+4);
++ ctx.closePath();ctx.fill();
++ ctx.fillStyle='#ff8b3d';
++ ctx.fillRect(bx+50,by+18,12,4);
++ ctx.fillRect(bx+88,by+18,12,4);
++ const eg=Math.min(1,0.6+Math.sin(t*9)*0.3+(b.attackGlow>0?0.5:0));
++ ctx.globalAlpha=A*eg;
++ ctx.fillStyle='#ffe066';
++ ctx.fillRect(bx+52,by+26,20,12);
++ ctx.fillRect(bx+80,by+26,20,12);
++ ctx.fillStyle='#ff3d1a';
++ ctx.fillRect(bx+56,by+29,12,7);
++ ctx.fillRect(bx+84,by+29,12,7);
++ ctx.globalAlpha=A;
++ ctx.fillStyle='#1a0500';
++ ctx.fillRect(bx+48,by+42,54,16);
++ ctx.fillStyle='#ffe066';
++ for(let i=0;i<7;i++)ctx.fillRect(bx+50+i*8,by+42,4,7);
++}
++// 镇狱幽魇（隐藏）：绿色人形剑客 · 破碎长袍 + 巨剑
++function bossBodyZhenyu(b,bx,by,c,A){
++ const t=G.t;
++ const float=Math.sin(t*1.8)*6;
++ ctx.save();
++ ctx.translate(0,float);
++ // 破碎长袍下摆
++ ctx.fillStyle=c.shadow;
++ ctx.beginPath();
++ ctx.moveTo(bx+30,by+120);ctx.lineTo(bx+14,by+186);
++ ctx.lineTo(bx+42,by+170);ctx.lineTo(bx+56,by+196);
++ ctx.lineTo(bx+74,by+168);ctx.lineTo(bx+96,by+192);
++ ctx.lineTo(bx+110,by+166);ctx.lineTo(bx+134,by+184);
++ ctx.lineTo(bx+122,by+118);
++ ctx.closePath();ctx.fill();
++ ctx.fillStyle=c.bodyLt;
++ for(let i=0;i<12;i++){
++  ctx.globalAlpha=A*0.6;
++  ctx.fillRect(bx+16+i*10,by+166+((i%3)*8),4,14);
++ }
++ ctx.globalAlpha=A;
++ // 腰带
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+30,by+112,92,12);
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+34,by+116,84,4);
++ // 胴甲
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+34,by+58,84,58);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+38,by+62,76,50);
++ ctx.fillStyle=c.shadow;
++ for(let r=0;r<4;r++)ctx.fillRect(bx+38,by+66+r*12,76,2);
++ ctx.globalAlpha=A*(0.6+0.4*Math.sin(t*4));
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+56,by+78,40,4);
++ ctx.fillRect(bx+62,by+86,28,3);
++ ctx.globalAlpha=A;
++ // 肩甲
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+16,by+52,32,26);
++ ctx.fillRect(bx+104,by+52,32,26);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+18,by+54,28,14);
++ ctx.fillRect(bx+106,by+54,28,14);
++ // 头 + 长发
++ ctx.fillStyle=c.body;
++ ctx.fillRect(bx+44,by+8,64,54);
++ ctx.fillStyle=c.bodyLt;
++ ctx.fillRect(bx+48,by+12,56,46);
++ ctx.fillStyle=c.shadow;
++ ctx.fillRect(bx+38,by+6,10,58);
++ ctx.fillRect(bx+104,by+6,10,58);
++ for(let i=0;i<5;i++){
++  const w=Math.sin(t*3+i)*4;
++  ctx.fillRect(bx+34+w,by+14+i*11,8,8);
++  ctx.fillRect(bx+106-w,by+14+i*11,8,8);
++ }
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+56,by+10,40,5);
++ // 眼
++ const eg=Math.min(1,0.6+Math.sin(t*8)*0.3+(b.attackGlow>0?0.5:0));
++ ctx.globalAlpha=A*eg;
++ ctx.fillStyle=c.eye;
++ ctx.fillRect(bx+52,by+22,20,12);
++ ctx.fillRect(bx+80,by+22,20,12);
++ ctx.fillStyle=c.gold;
++ ctx.fillRect(bx+56,by+25,12,7);
++ ctx.fillRect(bx+84,by+25,12,7);
++ ctx.fillStyle='#ffffff';
++ ctx.fillRect(bx+59,by+27,4,4);
++ ctx.fillRect(bx+87,by+27,4,4);
++ ctx.globalAlpha=A;
++ // 面罩
++ ctx.fillStyle='#07210f';
++ ctx.fillRect(bx+52,by+40,48,14);
++ ctx.fillStyle=c.bodyLt;
++ for(let i=0;i<5;i++)ctx.fillRect(bx+56+i*9,by+40,3,6);
++ // 巨剑
++ ctx.save();
++ ctx.translate(bx+134,by+92);
++ ctx.rotate(0.35+Math.sin(t*1.6)*0.05);
++ ctx.fillStyle='#07210f';ctx.fillRect(-5,-6,11,20);
++ ctx.fillStyle=c.gold;ctx.fillRect(-8,-10,17,6);
++ ctx.fillStyle=c.gold;ctx.fillRect(-13,12,27,5);
++ ctx.fillStyle='#0d3b1e';ctx.fillRect(-4,17,9,104);
++ ctx.fillStyle=c.gold;ctx.fillRect(-2,20,5,98);
++ ctx.fillStyle='#ffffff';ctx.fillRect(0,24,2,90);
++ ctx.globalAlpha=A*(0.35+0.3*Math.sin(t*6));
++ ctx.fillStyle=c.gold;ctx.fillRect(-9,17,19,104);
++ ctx.globalAlpha=A;
++ ctx.restore();
++ ctx.restore();
++}
++
++// ==================== BOSS 绘制 ====================
++function drawBoss(){
++ const b=G.boss;
++ if(!b)return;
++ const bx=Math.round(b.x-G.camX);
++ const by=Math.round(b.y+G.camY);
++ const flash=b.hitFlash>0&&Math.floor(b.hitFlash*40)%2===0;
++ const c=b.colors;
++
++ ctx.globalAlpha=flash?0.55:1;
++
++ // ===== 熔火魔君：火焰光环 + 上升火星（火山专属）=====
++ if(b.chapterId===1){
++  ctx.globalAlpha=(flash?0.55:1)*(0.32+Math.sin(G.t*6)*0.18);
++  const grd4=ctx.createRadialGradient(bx+75,by+90,10,bx+75,by+90,150);
++  grd4.addColorStop(0,'#ffb703');
++  grd4.addColorStop(1,'rgba(255,60,20,0)');
++  ctx.fillStyle=grd4;
++  ctx.beginPath();ctx.arc(bx+75,by+90,150,0,Math.PI*2);ctx.fill();
++  ctx.globalAlpha=1;
++  ctx.fillStyle='#ffe066';
++  for(let i=0;i<8;i++){
++   const ex=bx+20+((i*29+((G.t*60)%29))%130);
++   const ey=by+150-((G.t*90+i*40)%170);
++   ctx.globalAlpha=0.5;
++   ctx.fillRect(Math.round(ex),Math.round(ey),3,6);
++  }
++  ctx.globalAlpha=flash?0.55:1;
++ }
++
++ // 地面阴影（镇狱幽魇悬空，不画地面阴影）
++ if(b.kind!=='zhenyu'){
++  ctx.fillStyle='rgba(0,0,0,0.5)';
++  ctx.beginPath();
++  ctx.ellipse(bx+75,GROUND_Y-2+G.camY,88,16,0,0,Math.PI*2);
++  ctx.fill();
++ }
++
++ // ===== 每个 BOSS 独立贴图：不再共用一个模子 =====
++ const A=flash?0.55:1;
++ ctx.globalAlpha=A;
++ if(b.kind==='zhenyu')bossBodyZhenyu(b,bx,by,c,A);
++ else if(b.chapterId===0)bossArtTree(b,bx,by,c,A);
++ else if(b.chapterId===1)bossArtMolten(b,bx,by,c,A);
++ else bossArtGeneral(b,bx,by,c,A);
+ 
+  ctx.globalAlpha=1;
+ 
++ // ===== 镇狱幽魇：激光炮台 / 大型绿球 =====
++ if(b.kind==='zhenyu'){
++  // ===== 激光炮台：金属底座 + 可 360° 转动的炮管 =====
++  for(const cn of b.cannons){
++   const cx=cn.x-G.camX, cy=cn.y+G.camY;
++   const chg=1-Math.max(0,Math.min(1,cn.charge/1.05));
++   ctx.save();
++   ctx.translate(Math.round(cx),Math.round(cy));
++   // 支撑支架
++   ctx.fillStyle='#2b3a2f';
++   ctx.fillRect(-16,10,10,16);
++   ctx.fillRect(6,10,10,16);
++   ctx.fillStyle='#16241a';
++   ctx.fillRect(-22,24,44,8);
++   // 炮管（沿 aim 旋转）
++   ctx.save();
++   ctx.rotate(cn.aim);
++   ctx.fillStyle='#3d5a45';
++   ctx.fillRect(0,-11,44,22);
++   ctx.fillStyle='#5c8a6b';
++   ctx.fillRect(0,-8,38,16);
++   ctx.fillStyle='#0d3b1e';
++   ctx.fillRect(40,-13,10,26);
++   // 炮口聚能
++   ctx.globalAlpha=0.35+chg*0.65;
++   ctx.fillStyle='#39ff88';
++   ctx.beginPath();ctx.arc(50,0,7+chg*11,0,Math.PI*2);ctx.fill();
++   ctx.globalAlpha=1;
++   ctx.fillStyle='#ffffff';
++   ctx.beginPath();ctx.arc(50,0,3+chg*5,0,Math.PI*2);ctx.fill();
++   // 开火前 0.5s：炮口定住不动，画出细瞄准线给玩家反应时间
++   if(cn.frozen){
++    ctx.globalAlpha=0.18+0.20*Math.sin(G.t*26);
++    ctx.fillStyle='#39ff88';
++    ctx.fillRect(50,-3,1300,6);
++    ctx.globalAlpha=0.92;
++    ctx.fillStyle='#ffffff';
++    ctx.fillRect(50,-1.5,1300,3);
++    ctx.globalAlpha=1;
++   }
++   ctx.restore();
++   // 底座
++   ctx.fillStyle='#1f2e24';
++   ctx.beginPath();ctx.arc(0,0,19,0,Math.PI*2);ctx.fill();
++   ctx.fillStyle='#35543f';
++   ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.fill();
++   // 能量核心
++   ctx.globalAlpha=0.5+chg*0.5;
++   ctx.fillStyle='#39ff88';
++   ctx.beginPath();ctx.arc(0,0,6+chg*5,0,Math.PI*2);ctx.fill();
++   ctx.globalAlpha=1;
++   // 充能环
++   ctx.strokeStyle='#aaffcc';ctx.lineWidth=2;
++   ctx.globalAlpha=0.25+chg*0.5;
++   ctx.beginPath();ctx.arc(0,0,24,-Math.PI/2,-Math.PI/2+Math.PI*2*chg);ctx.stroke();
++   ctx.globalAlpha=1;
++   ctx.restore();
++  }
++  // ===== 大型绿球：全场游走，持续锁定玩家 =====
++  for(const ob of b.orbs){
++   const ox=ob.x-G.camX, oy=ob.y+G.camY;
++   const pl=0.6+Math.sin(ob.pulse)*0.4;
++   const locked=(ob.flash>0||ob.frozen);
++   // 锁定玩家的瞄准线（定住时变粗变亮 = 还有 0.5s 就要射激光）
++   const tx=player.worldX+PLAYER_W/2-G.camX, ty=player.worldY+player.h/2+G.camY;
++   ctx.save();
++   ctx.globalAlpha=locked?0.62:(0.16+pl*0.14);
++   ctx.strokeStyle=locked?'#ffffff':'#39ff88';
++   ctx.lineWidth=locked?5:2;
++   if(!locked)ctx.setLineDash([9,9]);
++   ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(tx,ty);ctx.stroke();
++   ctx.setLineDash([]);
++   ctx.restore();
++   // 球体半透明 → 不挡视野
++   ctx.globalAlpha=0.26;
++   ctx.fillStyle='#39ff88';
++   ctx.beginPath();ctx.arc(ox,oy,ob.r*1.55,0,Math.PI*2);ctx.fill();
++   ctx.globalAlpha=0.42;
++   ctx.fillStyle=locked?'#2a6b45':'#0d3b1e';
++   ctx.beginPath();ctx.arc(ox,oy,ob.r,0,Math.PI*2);ctx.fill();
++   ctx.globalAlpha=0.4;
++   ctx.fillStyle=locked?'#3f8f5f':'#1f6b3a';
++   ctx.beginPath();ctx.arc(ox,oy,ob.r*0.74,0,Math.PI*2);ctx.fill();
++   ctx.globalAlpha=1;
++   // 内部漩涡
++   ctx.strokeStyle='#39ff88';ctx.lineWidth=4;
++   ctx.globalAlpha=0.6;
++   for(let k=0;k<3;k++){
++    const rr=ob.r*(0.28+k*0.2);
++    const a0=ob.pulse*(k%2?-1:1)+k;
++    ctx.beginPath();ctx.arc(ox,oy,rr,a0,a0+2.2);ctx.stroke();
++   }
++   ctx.globalAlpha=1;
++   ctx.fillStyle=locked?'#ffffff':'#aaffcc';
++   ctx.globalAlpha=0.55+pl*0.45;
++   ctx.beginPath();ctx.arc(ox,oy,ob.r*0.3,0,Math.PI*2);ctx.fill();
++   ctx.globalAlpha=1;
++   // 外圈符环
++   ctx.strokeStyle='#aaffcc';ctx.lineWidth=3;
++   ctx.globalAlpha=0.35+pl*0.3;
++   ctx.beginPath();ctx.arc(ox,oy,ob.r*1.12,0,Math.PI*2);ctx.stroke();
++   ctx.globalAlpha=1;
++  }
++ }
++
+  // ===== 森罗喉：寄生种子 =====
+  if(b.seedOnPlayer){
+@@ -4887,4 +6684,134 @@ function drawBullets(){
+   }
+ 
++  // ===== 镇狱幽魇：绿色弧形剑气 =====
++  // ===== 镇狱幽魇：激光炮旋转扫描射线 =====
++  if(b.type==='gsweep'){
++   const ox=b.ox-G.camX, oy=b.oy+G.camY;
++   const bw=b.w||12;                 // 细激光：保持可见但不挡视野
++   const L=b.len||1400;
++   ctx.save();
++   ctx.translate(ox,oy);
++   ctx.rotate(b.ang);
++   if(b.orb){
++    // 绿球激光：更粗、白绿亮芯，和炮台的细绿激光明显区分
++    ctx.globalAlpha=0.14;
++    ctx.fillStyle='#ccffe6';
++    ctx.fillRect(0,-bw*1.5,L,bw*3.0);
++    ctx.globalAlpha=0.34;
++    ctx.fillStyle='#7dffb0';
++    ctx.fillRect(0,-bw*0.82,L,bw*1.64);
++    ctx.globalAlpha=0.92;
++    ctx.fillStyle='#ffffff';
++    ctx.fillRect(0,-bw*0.30,L,bw*0.60);
++    ctx.globalAlpha=1;
++    ctx.fillStyle='#ccffe6';
++    ctx.fillRect(0,-2.5,L,5);
++    ctx.globalAlpha=0.9;
++    ctx.fillStyle='#ffffff';
++    ctx.beginPath();ctx.arc(0,0,bw*1.25,0,Math.PI*2);ctx.fill();
++    ctx.globalAlpha=0.55;
++    ctx.fillStyle='#ccffe6';
++    ctx.beginPath();ctx.arc(0,0,bw*1.9,0,Math.PI*2);ctx.fill();
++   }else{
++   ctx.globalAlpha=0.16;             // 外层光晕很淡，能看清背景
++   ctx.fillStyle='#39ff88';
++   ctx.fillRect(0,-bw*1.6,L,bw*3.2);
++   ctx.globalAlpha=0.34;
++   ctx.fillStyle='#7dffb0';
++   ctx.fillRect(0,-bw*0.8,L,bw*1.6);
++   ctx.globalAlpha=0.95;
++   ctx.fillStyle='#ffffff';
++   ctx.fillRect(0,-1.5,L,3);         // 细亮芯
++   ctx.globalAlpha=0.9;
++   ctx.fillStyle='#aaffcc';
++   ctx.beginPath();ctx.arc(0,0,bw*1.1,0,Math.PI*2);ctx.fill();
++   }
++   ctx.restore();
++   ctx.globalAlpha=1;
++   continue;
++  }
++  // ===== 镇狱幽魇：绿色飞剑 =====
++  if(b.type==='gsword'){
++   ctx.save();
++   ctx.translate(Math.round(x),Math.round(y));
++   ctx.rotate(b.rot||0);
++   if(b.delay>0){   // 未发射：悬停蓄势
++    ctx.globalAlpha=0.35+0.35*Math.sin(G.t*18);
++    ctx.strokeStyle='#39ff88';ctx.lineWidth=3;
++    ctx.beginPath();ctx.arc(0,0,26,0,Math.PI*2);ctx.stroke();
++    ctx.globalAlpha=1;
++   }
++   // 长剑：剑柄 + 护手 + 细长剑身 + 剑尖（不是弓箭）
++   ctx.fillStyle='#1f6b3a';                 // 剑柄
++   ctx.fillRect(-32,-4,17,8);
++   ctx.fillStyle='#0d3b1e';
++   ctx.fillRect(-38,-6,8,12);               // 剑首
++   ctx.fillStyle='#39ff88';                 // 护手
++   ctx.fillRect(-17,-11,7,22);
++   ctx.fillStyle='#0d3b1e';                 // 剑身底色
++   ctx.fillRect(-12,-5,68,10);
++   ctx.fillStyle='#39ff88';
++   ctx.fillRect(-10,-3.5,62,7);
++   ctx.fillStyle='#ffffff';                 // 剑脊高光
++   ctx.fillRect(-8,-1,50,2);
++   ctx.fillStyle='#bfffd8';                 // 剑尖
++   ctx.beginPath();
++   ctx.moveTo(52,-5);ctx.lineTo(70,0);ctx.lineTo(52,5);
++   ctx.closePath();ctx.fill();
++   ctx.restore();
++   continue;
++  }
++  if(b.type==='green_arc'){
++   ctx.save();
++   ctx.translate(Math.round(x),Math.round(y));
++   const ang=Math.atan2(b.vy||0,b.vx||1);
++   ctx.rotate(ang);
++   const R=(b.r||46)+80;               // 剑气再拉长一大截
++   ctx.globalAlpha=0.28;
++   ctx.strokeStyle='#39ff88';ctx.lineWidth=40;
++   ctx.beginPath();ctx.arc(0,0,R,-1.15,1.15);ctx.stroke();
++   ctx.globalAlpha=1;
++   ctx.strokeStyle='#39ff88';ctx.lineWidth=17;
++   ctx.beginPath();ctx.arc(0,0,R,-1.05,1.05);ctx.stroke();
++   ctx.strokeStyle='#ffffff';ctx.lineWidth=6;
++   ctx.beginPath();ctx.arc(0,0,R,-0.68,0.68);ctx.stroke();
++   ctx.restore();
++   continue;
++  }
++  // ===== 镇狱幽魇：绿色激光预警 =====
++  if(b.type==='gwarn'||b.type==='gwarn_h'){
++   const pulse=0.3+Math.sin(G.t*26)*0.25;
++   const gw=b.w||6;
++   ctx.globalAlpha=pulse;
++   ctx.fillStyle='#39ff88';
++   if(b.horiz)ctx.fillRect(0,Math.round(y-gw/2),W,gw);
++   else ctx.fillRect(Math.round(x-gw/2),0,gw,GROUND_Y);
++   ctx.globalAlpha=Math.min(1,pulse*1.6);
++   ctx.fillStyle='#aaffcc';
++   if(b.horiz)ctx.fillRect(0,Math.round(y-3),W,6);
++   else ctx.fillRect(Math.round(x-3),0,6,GROUND_Y);
++   ctx.globalAlpha=1;
++   continue;
++  }
++  // ===== 镇狱幽魇：绿色激光束 =====
++  if(b.type==='gbeam'||b.type==='gbeam_h'){
++   const a=Math.max(0,Math.min(1,b.life/0.85));
++   const bw=(b.w||13)*(0.75+a*0.5);
++   ctx.globalAlpha=0.14;
++   ctx.fillStyle='#39ff88';
++   if(b.horiz)ctx.fillRect(0,Math.round(y-bw*1.7),W,bw*3.4);
++   else ctx.fillRect(Math.round(x-bw*1.7),0,bw*3.4,H);
++   ctx.globalAlpha=0.34;
++   ctx.fillStyle='#7dffb0';
++   if(b.horiz)ctx.fillRect(0,Math.round(y-bw*0.7),W,bw*1.4);
++   else ctx.fillRect(Math.round(x-bw*0.7),0,bw*1.4,H);
++   ctx.globalAlpha=0.95;
++   ctx.fillStyle='#ffffff';
++   if(b.horiz)ctx.fillRect(0,Math.round(y-1.5),W,3);
++   else ctx.fillRect(Math.round(x-1.5),0,3,H);
++   ctx.globalAlpha=1;
++   continue;
++  }
++
+   // 激光预警
+   if(b.type==='laser_warn'){
+@@ -4963,4 +6890,53 @@ function drawBullets(){
+    continue;
+   }
++  // 天降巨树（森罗喉）：落点预警 + 连根拔起的巨树
++  if(b.type==='treeDrop'){
++   const gy=GROUND_Y+G.camY;
++   if(b.warnT>0){
++    ctx.save();
++    ctx.globalAlpha=0.22+0.26*Math.sin(G.t*24);
++    ctx.fillStyle='#bfff00';
++    ctx.fillRect(Math.round(x-b.w/2),Math.round(gy-10),Math.round(b.w),18);
++    ctx.globalAlpha=0.75;
++    ctx.fillRect(Math.round(x-3),0,6,Math.round(gy));
++    ctx.globalAlpha=1;
++    ctx.fillStyle='#eaffe0';
++    ctx.fillRect(Math.round(x-b.w/2),Math.round(gy-14),Math.round(b.w),5);
++    ctx.restore();
++   }
++   ctx.save();
++   ctx.translate(Math.round(x),Math.round(y));
++   const hh=b.h*0.5;
++   // 树冠（茂密枝叶 + 发光孢）
++   for(let i=0;i<14;i++){
++    const a=Math.PI*2*i/14;
++    const rr=30+((i%3)-1)*7;
++    ctx.fillStyle=(i%3===0)?'#2d4d1a':((i%3===1)?'#4a7d2a':'#7fff8b');
++    ctx.beginPath();
++    ctx.ellipse(Math.cos(a)*rr*1.15,-hh+36+Math.sin(a)*rr*0.72,17,13,a,0,Math.PI*2);
++    ctx.fill();
++   }
++   ctx.fillStyle='#1f3a10';
++   ctx.beginPath();ctx.ellipse(0,-hh+36,26,20,0,0,Math.PI*2);ctx.fill();
++   // 树干
++   ctx.fillStyle='#3f2b12';ctx.fillRect(-16,-hh+34,32,hh*1.35);
++   ctx.fillStyle='#6b4423';ctx.fillRect(-11,-hh+34,22,hh*1.35);
++   ctx.fillStyle='#8b5a2b';ctx.fillRect(-5,-hh+34,10,hh*1.35);
++   ctx.fillStyle='#3f2b12';
++   for(let i=0;i<5;i++)ctx.fillRect(-11,-hh+52+i*24,22,3);
++   // 断裂的根团 + 土块
++   ctx.fillStyle='#4a2f18';
++   for(let i=0;i<5;i++){
++    const rx=(i-2)*13;
++    ctx.fillRect(rx-4,hh-30,8,30);
++    ctx.fillRect(rx-9,hh-8,18,7);
++   }
++   ctx.fillStyle='#2a1c0c';
++   ctx.beginPath();ctx.ellipse(0,hh-26,34,14,0,0,Math.PI*2);ctx.fill();
++   ctx.fillStyle='#5a3f1c';
++   ctx.beginPath();ctx.ellipse(0,hh-30,26,10,0,0,Math.PI*2);ctx.fill();
++   ctx.restore();
++   continue;
++  }
+   // 倒木
+   if(b.type==='timber'){
+@@ -5112,4 +7088,22 @@ function drawParasiteSpawns(){
+  }
+ }
++// ==================== UI 绘制 ====================
++// ==================== UI 绘制 ====================
++function drawCoins(){
++  for(const c of G.coins){
++    const sx=c.x-G.camX, sy=c.y+G.camY;
++    if(sx<-30||sx>W+30||sy<-30||sy>H+30)continue;
++    const spin=Math.abs(Math.cos(c.t*3));
++    ctx.save();
++    ctx.translate(sx,sy+Math.sin(c.t*2)*3);
++    ctx.fillStyle='#ffcf3f';
++    ctx.beginPath();ctx.ellipse(0,0,c.r*spin+2,c.r,0,0,Math.PI*2);ctx.fill();
++    ctx.fillStyle='#fff3b0';
++    ctx.beginPath();ctx.ellipse(0,0,(c.r*spin+2)*0.5,c.r*0.5,0,0,Math.PI*2);ctx.fill();
++    if(spin>0.35){ ctx.fillStyle='#c9a227'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('¥',0,1); }
++    ctx.restore();
++  }
++}
++
+ // ==================== UI 绘制 ====================
+ // ==================== UI 绘制 ====================
+@@ -5139,4 +7133,10 @@ function drawUI(){
+  ctx.fillText('HP  '+player.hp+' / '+player.maxHp,bx+10,by+barH/2+1);
+ 
++ // 金币
++ ctx.fillStyle='#ffd166';
++ ctx.font='bold 16px "Courier New",monospace';
++ ctx.textAlign='right';
++ ctx.fillText('¥ '+(SHOP.coins+G.runCoins),W-20,by+barH+22);
++ ctx.textAlign='left';
+  // 章节 / 关卡
+  ctx.fillStyle=ch.accent;
+@@ -5152,4 +7152,88 @@ function drawUI(){
+   ctx.fillRect(bx,by+barH+48,60*(1-player.dashCd/DASH_CD),6);
+  }
++ // ===== 武器：弧形剑气图标 + CD =====
++ if(G.state==='run'||G.state==='boss'){
++  const ix=24,iy=H-72,is=52;
++  const ready=G.slashCd<=0;
++  ctx.save();
++  ctx.fillStyle='rgba(0,0,0,0.55)';
++  ctx.fillRect(ix-4,iy-4,is+8,is+8);
++  ctx.fillStyle=ready?'rgba(127,212,255,0.22)':'rgba(30,26,54,0.88)';
++  ctx.fillRect(ix,iy,is,is);
++  ctx.strokeStyle=ready?'#bffcff':'#4a4370';
++  ctx.lineWidth=ready?3:2;
++  if(ready)ctx.globalAlpha=0.75+0.25*Math.sin(G.t*7);
++  ctx.strokeRect(ix,iy,is,is);
++  ctx.globalAlpha=1;
++  ctx.translate(ix+is/2,iy+is/2);
++  ctx.lineCap='round';
++  ctx.strokeStyle=ready?'#ffffff':'#6b6390';ctx.lineWidth=4;
++  ctx.beginPath();ctx.moveTo(-8,11);ctx.lineTo(8,-13);ctx.stroke();
++  ctx.strokeStyle=ready?'#bffcff':'#6b6390';ctx.lineWidth=3;
++  ctx.beginPath();ctx.moveTo(-10,4);ctx.lineTo(10,4);ctx.stroke();
++  ctx.textAlign='center';ctx.textBaseline='middle';
++  if(!ready){
++   const pr=1-G.slashCd/SLASH_CD;
++   ctx.fillStyle='rgba(8,6,20,0.70)';
++   ctx.fillRect(-is/2,-is/2,is,is*(1-pr));
++   ctx.fillStyle='#ffd166';
++   ctx.font='bold 15px "Courier New",monospace';
++   ctx.fillText(Math.ceil(G.slashCd)+'',0,1);
++  }else{
++   ctx.fillStyle='#ffd166';
++   ctx.font='bold 13px "Courier New",monospace';
++   ctx.fillText('E',0,is/2-9);
++  }
++  ctx.restore();
++
++  // ===== 雷盾 R / 大招 G 图标 =====
++  const mkIcon=(ix2,iy2,is2,ready,label,cdRatio,cdTxt,glyph)=>{
++   ctx.save();
++   ctx.fillStyle='rgba(0,0,0,0.55)';
++   ctx.fillRect(ix2-4,iy2-4,is2+8,is2+8);
++   ctx.fillStyle=ready?'rgba(127,212,255,0.22)':'rgba(30,26,54,0.88)';
++   ctx.fillRect(ix2,iy2,is2,is2);
++   ctx.strokeStyle=ready?'#bffcff':'#4a4370';
++   ctx.lineWidth=ready?3:2;
++   if(ready)ctx.globalAlpha=0.75+0.25*Math.sin(G.t*7);
++   ctx.strokeRect(ix2,iy2,is2,is2);
++   ctx.globalAlpha=1;
++   ctx.translate(ix2+is2/2,iy2+is2/2);
++   ctx.textAlign='center';ctx.textBaseline='middle';
++   ctx.fillStyle=ready?'#ffe66d':'#6b6390';
++   ctx.font='bold 13px "Courier New",monospace';
++   ctx.fillText(glyph,0,-3);
++   ctx.font='bold 9px "Courier New",monospace';
++   ctx.fillStyle=ready?'#bffcff':'#6b6390';
++   ctx.fillText(label,0,13);
++   if(!ready){
++    ctx.fillStyle='rgba(8,6,20,0.70)';
++    ctx.fillRect(-is2/2,-is2/2,is2,is2*(cdRatio));
++    ctx.fillStyle='#ffd166';
++    ctx.font='bold 15px "Courier New",monospace';
++    ctx.fillText(cdTxt,0,1);
++   }
++   ctx.restore();
++  };
++  const hasShield=SHOP.shield===1;
++  const shReady=hasShield&&player.shieldCd<=0;
++  mkIcon(24+66,H-72,52,shReady,'雷盾',player.shieldCd/30,Math.ceil(player.shieldCd)+'',hasShield?'R':'锁');
++  const ultOk=(G.state==='boss'&&G.boss&&!G.boss.dead);
++  const ulReady=ultOk&&player.ultCd<=0;
++  mkIcon(24+132,H-72,52,ulReady,'大招',player.ultCd/45,Math.ceil(player.ultCd)+'','G');
++ }
++ // ===== 绳索关：当前在绳上 / 绳下 =====
++ if(G.ropeMode&&(G.state==='run'||G.state==='boss')){
++  ctx.save();
++  ctx.fillStyle='rgba(0,0,0,0.5)';
++  ctx.fillRect(W/2-100,H-48,200,30);
++  ctx.fillStyle='#ffd166';
++  ctx.font='bold 15px "Courier New",monospace';
++  ctx.textAlign='center';ctx.textBaseline='middle';
++  ctx.fillText((player.ropeSide===1
++      ? ('绳上 走 · W/↑ 跳起 · S/↓ 下翻')
++      : ('绳下 挂 · W/↑ 上翻'+(SETTINGS.ropeBottomJump?' · 空格 下沉':''))),W/2,H-33);
++  ctx.restore();
++ }
+ 
+  // 作弊
+@@ -5314,18 +7398,26 @@ function drawUI(){
+ // ==================== 暂停 / 结算覆盖层 ====================
+ function drawPause(){
+- ctx.fillStyle='rgba(5,3,13,0.88)';
++ ctx.fillStyle='rgba(5,3,13,0.9)';
+  ctx.fillRect(0,0,W,H);
+- ctx.textAlign='center';
+- ctx.textBaseline='middle';
+- ctx.fillStyle='#ffd166';
+- ctx.font='bold 58px "Courier New",monospace';
+- ctx.fillText('暂  停',W/2,130);
+- ctx.font='bold 22px "Courier New",monospace';
+- ctx.fillStyle='#c4b5ff';
+- ctx.fillText('ESC / ❚❚   继续游戏',W/2,220);
+- ctx.fillText('M     静音切换',W/2,262);
+- ctx.fillStyle='#8b7fd4';
+- ctx.font='bold 14px "Courier New",monospace';
+- ctx.fillText('（进度自动保存，无需手动）',W/2,330);
++ ctx.textAlign='center';ctx.textBaseline='middle';
++ ctx.fillStyle='#ffd166';ctx.font='bold 52px "Courier New",monospace';
++ ctx.fillText('暂  停',W/2,110);
++ const opts=[
++   {t:'继续游戏  [ESC]'},
++   {t:'绳下跳跃：'+(SETTINGS.ropeBottomJump?'开':'关')},
++   {t:'返回主屏幕'}
++ ];
++ const startY=200,itemH=70;
++ opts.forEach((o,i)=>{
++   const y=startY+i*itemH, sel=i===G.pauseSel;
++   ctx.fillStyle=sel?'rgba(255,209,102,0.18)':'rgba(0,0,0,0.3)';
++   ctx.fillRect(W/2-300,y-28,600,56);
++   ctx.strokeStyle=sel?'#ffd166':'#3a2f5a';ctx.lineWidth=sel?3:1;
++   ctx.strokeRect(W/2-300,y-28,600,56);
++   ctx.fillStyle=sel?'#ffd166':'#c4b5ff';ctx.font='bold 22px "Courier New",monospace';
++   ctx.fillText(o.t,W/2,y);
++ });
++ ctx.fillStyle='#8b7fd4';ctx.font='bold 14px "Courier New",monospace';
++ ctx.fillText('↑↓ 选择 · 空格/点击确认 · M 静音切换',W/2,H-30);
+ }
+ 
+@@ -5396,4 +7488,97 @@ function drawWinOverlay(){
+ 
+ // ==================== 菜单 ====================
++function drawShop(){
++  ctx.textAlign='center';ctx.textBaseline='middle';
++  ctx.fillStyle='rgba(5,3,13,0.92)';ctx.fillRect(0,0,W,H);
++  ctx.fillStyle='#ffd166';ctx.font='bold 52px "Courier New",monospace';
++  ctx.fillText('商 店',W/2,80);
++  ctx.fillStyle='#c4b5ff';ctx.font='bold 22px "Courier New",monospace';
++  ctx.fillText('当前金币：'+SHOP.coins,W/2,128);
++
++  const rows=[
++    {name:'初始血量 +1',lv:SHOP.hp,desc:'每级最大生命 +1',cost:10},
++    {name:'对 BOSS 伤害 +2',lv:SHOP.bossDmg,desc:'手里剑每发对 BOSS 多 2 伤害',cost:10},
++    {name:'跳跃高度 +5%',lv:SHOP.jump,desc:'每级跳跃高度 +5%',cost:10}
++  ];
++  const startY=200,itemH=55;
++  rows.forEach((r,i)=>{
++    const y=startY+i*itemH;
++    const sel=i===G.shopSel;
++    const can=SHOP.coins>=r.cost;
++    ctx.fillStyle=sel?(can?'rgba(255,209,102,0.18)':'rgba(255,80,80,0.18)'):'rgba(0,0,0,0.3)';
++    ctx.fillRect(W/2-330,y-25,660,50);
++    ctx.strokeStyle=sel?'#ffd166':'#3a2f5a';ctx.lineWidth=sel?3:1;
++    ctx.strokeRect(W/2-330,y-25,660,50);
++    ctx.textAlign='left';
++    ctx.fillStyle=sel?'#ffd166':'#8b7fd4';ctx.font='bold 24px "Courier New",monospace';
++    ctx.fillText(r.name,W/2-310,y-4);
++    ctx.fillStyle='#9a8fc8';ctx.font='14px "Courier New",monospace';
++    ctx.fillText(r.desc,W/2-310,y+16);
++    ctx.textAlign='right';
++    ctx.fillStyle='#7fd4ff';ctx.font='bold 18px "Courier New",monospace';
++    ctx.fillText('已购 '+r.lv+' 级',W/2+140,y-4);
++    ctx.fillStyle=can?'#ffd166':'#ff6b6b';ctx.font='bold 18px "Courier New",monospace';
++    ctx.fillText(r.cost+' 金币',W/2+140,y+16);
++    // 重置按钮（独立命中区）
++    const rx0=W/2+160,rx1=W/2+320;
++    const hasLv=r.lv>0;
++    ctx.fillStyle=hasLv?'rgba(255,107,107,0.16)':'rgba(60,54,90,0.35)';
++    ctx.fillRect(rx0,y-19,rx1-rx0,38);
++    ctx.strokeStyle=hasLv?'#ff6b6b':'#4a4370';ctx.lineWidth=hasLv?2:1;
++    ctx.strokeRect(rx0,y-19,rx1-rx0,38);
++    ctx.textAlign='center';
++    ctx.fillStyle=hasLv?'#ff9b9b':'#6b6390';
++    ctx.font='bold 17px "Courier New",monospace';
++    ctx.fillText('重 置',(rx0+rx1)/2,y-6);
++    ctx.font='12px "Courier New",monospace';
++    ctx.fillStyle=hasLv?'#ffd166':'#5a5480';
++    ctx.fillText(hasLv?('退 '+(r.lv*10)+' 金币'):'未购买',(rx0+rx1)/2,y+11);
++  });
++  // 雷盾 R（一次性，300 金币）
++  const sy=startY+3*itemH;
++  const ssel=G.shopSel===3;
++  const owned=SHOP.shield>0;
++  const scan=SHOP.coins>=300||owned;
++  ctx.fillStyle=ssel?(owned?'rgba(127,212,255,0.22)':(scan?'rgba(255,209,102,0.18)':'rgba(255,80,80,0.18)')):'rgba(0,0,0,0.3)';
++  ctx.fillRect(W/2-330,sy-25,660,50);
++  ctx.strokeStyle=ssel?'#7fd4ff':'#3a2f5a';ctx.lineWidth=ssel?3:1;
++  ctx.strokeRect(W/2-330,sy-25,660,50);
++  ctx.textAlign='left';
++  ctx.fillStyle=ssel?'#7fd4ff':'#8b7fd4';ctx.font='bold 24px "Courier New",monospace';
++  ctx.fillText('雷 盾  R',W/2-310,sy-4);
++  ctx.fillStyle='#9a8fc8';ctx.font='14px "Courier New",monospace';
++  ctx.fillText('对 BOSS 可用 · 8s 无敌 + 爆炸清屏弹幕',W/2-310,sy+16);
++  ctx.textAlign='right';
++  ctx.fillStyle=owned?'#8bff9b':'#ffd166';ctx.font='bold 18px "Courier New",monospace';
++  ctx.fillText(owned?'已拥有':'300 金币',W/2+310,sy);
++  // 获得 100 金币（免费）
++  const cy=startY+4*itemH;
++  const csel=G.shopSel===4;
++  ctx.fillStyle=csel?'rgba(127,212,255,0.18)':'rgba(0,0,0,0.3)';
++  ctx.fillRect(W/2-330,cy-25,660,50);
++  ctx.strokeStyle=csel?'#7fd4ff':'#3a2f5a';ctx.lineWidth=csel?3:1;
++  ctx.strokeRect(W/2-330,cy-25,660,50);
++  ctx.textAlign='left';
++  ctx.fillStyle=csel?'#7fd4ff':'#8b7fd4';ctx.font='bold 24px "Courier New",monospace';
++  ctx.fillText('获 得 100 金 币',W/2-310,cy-4);
++  ctx.fillStyle='#9a8fc8';ctx.font='14px "Courier New",monospace';
++  ctx.fillText('免费 · 按一下 +100',W/2-310,cy+16);
++  ctx.textAlign='right';
++  ctx.fillStyle='#ffd166';ctx.font='bold 20px "Courier New",monospace';
++  ctx.fillText('+100 ¥',W/2+310,cy);
++  // 返回
++  const by=startY+5*itemH;
++  const bsel=G.shopSel===5;
++  ctx.fillStyle=bsel?'rgba(255,209,102,0.18)':'rgba(0,0,0,0.3)';
++  ctx.fillRect(W/2-330,by-25,660,50);
++  ctx.strokeStyle=bsel?'#ffd166':'#3a2f5a';ctx.lineWidth=bsel?3:1;
++  ctx.strokeRect(W/2-330,by-25,660,50);
++  ctx.textAlign='center';ctx.fillStyle=bsel?'#ffd166':'#8b7fd4';
++  ctx.font='bold 22px "Courier New",monospace';
++  ctx.fillText('返 回 主 菜 单  [ESC]',W/2,by-2);
++  ctx.fillStyle='#5a4f8a';ctx.font='13px "Courier New",monospace';
++  ctx.fillText('↑↓ 选择 · 空格/点击购买 · 右侧「重置」可退金币',W/2,H-20);
++}
++
+ function drawMenu(){
+  ctx.textAlign='center';
+@@ -5405,10 +7590,44 @@ function drawMenu(){
+  ctx.fillStyle='#8b6fe0';
+  ctx.font='bold 18px "Courier New",monospace';
+- ctx.fillText('机 制 试 炼 · PIXEL NINJA · v0.88',W/2,165+bob);
++ ctx.fillText('机 制 试 炼 · PIXEL NINJA · v1.0',W/2,165+bob);
++ ctx.fillStyle='#ffd166';
++ ctx.font='bold 18px "Courier New",monospace';
++ ctx.fillText('金币：'+SHOP.coins,W/2,210+bob);
++
++ // ===== 技能按键提示 =====
++ const sk=[
++  {k:'E',t:'弧形剑气'},
++  {k:'R',t:'雷盾 · 商店购买'},
++  {k:'G',t:'大招 火龙卷'},
++  {k:'J/L',t:'冲刺'}
++ ];
++ const chipW=166,chipH=36,gap=8;
++ const skTotal=sk.length*chipW+(sk.length-1)*gap;
++ const cx0=W/2-skTotal/2;
++ const cy=244+bob;
++ sk.forEach((s,i)=>{
++  const x=cx0+i*(chipW+gap);
++  ctx.fillStyle='rgba(0,0,0,0.35)';
++  ctx.fillRect(x,cy-chipH/2,chipW,chipH);
++  ctx.strokeStyle='#7fd4ff';ctx.lineWidth=2;
++  ctx.strokeRect(x,cy-chipH/2,chipW,chipH);
++  ctx.fillStyle='#7fd4ff';
++  ctx.fillRect(x+6,cy-11,34,22);
++  ctx.fillStyle='#0b0716';
++  ctx.font='bold 13px "Courier New",monospace';
++  ctx.textAlign='center';
++  ctx.fillText(s.k,x+23,cy);
++  ctx.textAlign='left';
++  ctx.fillStyle='#c4b5ff';
++  ctx.font='bold 14px "Courier New",monospace';
++  ctx.fillText(s.t,x+48,cy+1);
++ });
++ ctx.textAlign='center';
+ 
+  const items=[
+   {label:'故 事 模 式',desc:'序章 + 五章 · 机制创新 · 每章专属 BOSS'},
+   {label:'无 尽 模 式',desc:'10 点血 · 越跑越快 · 分数挑战'},
+-  {label:'读 取 存 档',desc:'继续上次的故事进度'},
++  {label:'读 取 存 档',desc:'进度自动保存 · 直接选关'},
++  {label:'商 店',desc:'金币购买 · 血量 / 对BOSS伤害 / 跳跃高度'},
+  ];
+  const startY=300,itemH=66;
+@@ -5492,4 +7711,25 @@ function drawChapterSelect(){
+ }
+ 
++// ==================== 选关滚动（防止关卡多时显示不全）====================
++const SS_VIS_TOP=110, SS_VIS_BOT=460;
++function stageScrollMax(n){
++  const startY=200,itemH=68;
++  const lastCenter=startY+(n-1)*itemH;
++  return Math.max(0, lastCenter-(SS_VIS_BOT-34));
++}
++function clampStageScroll(n){
++  if(typeof G.stageScroll!=='number'||isNaN(G.stageScroll))G.stageScroll=0;
++  G.stageScroll=Math.max(0,Math.min(stageScrollMax(n),G.stageScroll));
++}
++function ensureStageVisible(i,n){
++  if(typeof n!=='number')n=chapterOf(G.chapterId).stages.length;
++  const startY=200,itemH=68;
++  const c=startY+i*itemH;
++  const vis=c-G.stageScroll;
++  if(vis<SS_VIS_TOP+34)G.stageScroll=c-(SS_VIS_TOP+34);
++  else if(vis>SS_VIS_BOT-34)G.stageScroll=c-(SS_VIS_BOT-34);
++  clampStageScroll(n);
++}
++
+ function drawStageSelect(){
+  ctx.textAlign='center';
+@@ -5502,6 +7742,15 @@ function drawStageSelect(){
+  const stages=ch.stages;
+  const startY=200,itemH=68;
++ clampStageScroll(stages.length);
++ // 上下滚动指示
++ const sMax=stageScrollMax(stages.length);
++ if(sMax>0){
++  ctx.font='bold 20px "Courier New",monospace';
++  if(G.stageScroll>0){ ctx.fillStyle='#ffd166';ctx.fillText('▲',W/2,98); }
++  if(G.stageScroll<sMax-1){ ctx.fillStyle='#ffd166';ctx.fillText('▼',W/2,H-66); }
++ }
+  stages.forEach((s,i)=>{
+-  const y=startY+i*itemH;
++  const y=startY+i*itemH-G.stageScroll;
++  if(y<SS_VIS_TOP-40||y>SS_VIS_BOT+40)return;   // 视口外裁剪
+   const unlocked=isStageUnlocked(G.chapterId,i);
+   const cleared=(progress[G.chapterId]??-1)>=i;
+@@ -5541,5 +7790,5 @@ function drawStageSelect(){
+  ctx.fillStyle='#8b7fd4';
+  ctx.font='bold 15px "Courier New",monospace';
+- ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格 · ESC 返回',W/2,H-40);
++ ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格 · 滚轮或拖动能上下拉 · ESC 返回',W/2,H-40);
+ }
+ 
+@@ -5620,4 +7869,62 @@ function drawConfirmEasy(){
+ }
+ 
++// 进入关卡：BOSS 关先让玩家选「跑图 / 直接打 BOSS」
++function beginStage(){
++ const st=chapterOf(G.chapterId).stages[G.stageId];
++ if(st&&(st.hasBoss||st.bossKind)){
++  G.state='bossmode';
++  G.bossRunSel=0;
++ }else{
++  G.skipRun=false;
++  loadStage(G.chapterId,G.stageId);
++ }
++}
++
++// ==================== BOSS 关：先跑图 / 直接开打 ====================
++function drawBossMode(){
++ ctx.fillStyle='rgba(5,3,13,0.85)';
++ ctx.fillRect(0,0,W,H);
++ ctx.textAlign='center';
++ ctx.textBaseline='middle';
++ ctx.fillStyle='#ff6b6b';
++ ctx.font='bold 44px "Courier New",monospace';
++ ctx.fillText('B O S S  关 卡',W/2,120);
++ const st=chapterOf(G.chapterId).stages[G.stageId];
++ ctx.fillStyle='#c4b5ff';
++ ctx.font='bold 18px "Courier New",monospace';
++ ctx.fillText((st?st.name:'')+' · 选择进入方式',W/2,178);
++ const opts=[
++  {t:'先 跑 图 再 打 BOSS',d:'约 1~2 分钟跑酷（削弱难度则 30 秒）'},
++  {t:'直 接 打 BOSS',d:'跳过跑图，立刻开战'}
++ ];
++ opts.forEach((o,i)=>{
++  const y=300+i*96;
++  const sel=i===G.bossRunSel;
++  if(sel){
++   const pulse=0.5+Math.sin(G.t*5)*0.5;
++   ctx.fillStyle='rgba(0,0,0,0.55)';
++   ctx.fillRect(W/2-280,y-38,560,76);
++   ctx.strokeStyle=i===0?'#7fd4ff':'#ffd166';
++   ctx.lineWidth=3;
++   ctx.strokeRect(W/2-280,y-38,560,76);
++   ctx.globalAlpha=0.15+pulse*0.2;
++   ctx.fillStyle=i===0?'#7fd4ff':'#ffd166';
++   ctx.fillRect(W/2-280,y-38,560,76);
++   ctx.globalAlpha=1;
++  }
++  ctx.textAlign='center';
++  ctx.fillStyle=sel?(i===0?'#7fd4ff':'#ffd166'):'#6b5fa8';
++  ctx.font='bold 27px "Courier New",monospace';
++  ctx.fillText(o.t,W/2,y-8);
++  ctx.fillStyle=sel?'#e8e0ff':'#5a4f8a';
++  ctx.font='14px "Courier New",monospace';
++  ctx.fillText(o.d,W/2,y+20);
++ });
++ ctx.textAlign='center';
++ ctx.fillStyle='#8b7fd4';
++ ctx.font='bold 15px "Courier New",monospace';
++ ctx.fillText('鼠标点击 / 触摸 / ↑↓+空格 · ESC 返回',W/2,H-40);
++}
++
+ // ==================== 背景音乐暂停 / 恢复（之前未定义，导致按 ESC 直接抛错卡死）====================
+ function pauseGlobalMusic(){
+@@ -5635,4 +7942,51 @@ function resumeGlobalMusic(){
+ // ==================== 主更新 ====================
+ // ==================== 主更新 ====================
++function spawnCoinsRun(){
++  if(G.bossTriggered)return;            // BOSS 关不生成金币
++  if(G.verticalMode){
++    while(G.nextCoinY > (-G.camY) - 500){
++      G.coins.push({x:120+Math.random()*(W-240), y:G.nextCoinY, r:11, t:Math.random()*6});
++      G.nextCoinY -= 150+Math.random()*130;
++    }
++  }else if(G.ropeMode){
++    // 绳上/绳下交替生成，玩家翻面即可捡到
++    while(G.nextCoinX < G.camX + W + 600){
++      const lane=(Math.floor(G.nextCoinX/300)%2===0)?0:1;
++      const y=(lane===0)?(G.ropeY-46):(G.ropeY+46);
++      G.coins.push({x:G.nextCoinX, y:y, r:11, t:Math.random()*6});
++      G.nextCoinX += 420+Math.random()*360;
++    }
++  }else if(G.floatMode){
++    // 浮空关：贴着平台上方生成，保证跳得到
++    while(G.nextCoinX < G.camX + W + 600){
++      let py=G.ropeY;
++      for(const pl of G.platforms){
++        if(pl.x<=G.nextCoinX&&pl.x+pl.w>=G.nextCoinX){ py=pl.y; break; }
++      }
++      G.coins.push({x:G.nextCoinX, y:py-46, r:11, t:Math.random()*6});
++      G.nextCoinX += 360+Math.random()*320;
++    }
++  }else{
++    // 普通关：贴近地面，跳起来能吃到
++    while(G.nextCoinX < G.camX + W + 600){
++      G.coins.push({x:G.nextCoinX, y:GROUND_Y-40-Math.random()*90, r:11, t:Math.random()*6});
++      G.nextCoinX += 480+Math.random()*420;
++    }
++  }
++}
++function updateCoins(dt){
++  const px=player.worldX+PLAYER_W/2, py=player.worldY+player.h/2;
++  for(let i=G.coins.length-1;i>=0;i--){
++    const c=G.coins[i];
++    c.t+=dt;
++    if(Math.hypot(px-c.x,py-c.y) < c.r+20){
++      G.runCoins++;
++      addParticles(c.x,c.y,8,'#ffd166',60,160);
++      SFX.pickup();
++      G.coins.splice(i,1);
++      showMsg('+1 金币（本局 '+G.runCoins+'）',0.8);
++    }
++  }
++}
+ function update(dt){
+  if(msgT>0)msgT-=dt;
+@@ -5642,13 +7996,26 @@ function update(dt){
+   try{ if(paused)pauseGlobalMusic(); else resumeGlobalMusic(); }catch(e){}
+  }
++ // ===== 暂停菜单导航 =====
++ if(paused){
++  if(justPressed.ArrowUp||justPressed.KeyW)G.pauseSel=(G.pauseSel+2)%3;
++  if(justPressed.ArrowDown||justPressed.KeyS)G.pauseSel=(G.pauseSel+1)%3;
++  if(justPressed.Space||justPressed.Enter){
++   if(G.pauseSel===0){paused=false;try{resumeGlobalMusic();}catch(e){}}
++   else if(G.pauseSel===1){SETTINGS.ropeBottomJump=!SETTINGS.ropeBottomJump;saveSettings();}
++   else if(G.pauseSel===2){paused=false;G.state='menu';}
++   // 消费激活键，避免同帧被菜单/跑图再次响应（选中“返回主屏”后不会又跳进章节选择）
++   justPressed.Space=false;justPressed.Enter=false;
++  }
++ }
+  // dead / win 界面按 ESC 直接回关卡选择
+  if(justPressed.Escape&&(G.state==='dead'||G.state==='win')&&G.endTimer>0.6){
+   if(G.state==='win')clearStage(G.chapterId,G.stageId);
+   G.state='stage';
+-  const __st=(G.chapterId===-1)?PROLOGUE.stages:CH1.stages;
++  const __st=chapterOf(G.chapterId).stages;
+   G.stageSel=Math.max(0,Math.min(G.stageId,__st.length-1));
+   return;
+  }
+  if(paused)return;
++ if(G.state==='run'||G.state==='boss')updateSlashes(dt);
+ 
+  // 定时器
+@@ -5663,11 +8030,22 @@ function update(dt){
+  if(G.state==='menu'){
+   if(justPressed.ArrowUp||justPressed.KeyW)
+-   G.menuSel=(G.menuSel+2)%3;
++   G.menuSel=(G.menuSel+3)%4;
+   if(justPressed.ArrowDown||justPressed.KeyS)
+-   G.menuSel=(G.menuSel+1)%3;
++   G.menuSel=(G.menuSel+1)%4;
+   if(justPressed.Space||justPressed.Enter)activateMenu();
+   return;
+  }
+ 
++ // ===== 商店状态 =====
++ if(G.state==='shop'){
++  if(justPressed.ArrowUp||justPressed.KeyW)
++   G.shopSel=(G.shopSel+5)%6;
++  if(justPressed.ArrowDown||justPressed.KeyS)
++   G.shopSel=(G.shopSel+1)%6;
++  if(justPressed.Space||justPressed.Enter){ shopBuy(G.shopSel); }
++  if(justPressed.Escape)G.state='menu';
++  return;
++ }
++
+  if(G.state==='chapter'){
+   if(justPressed.ArrowUp||justPressed.KeyW){
+@@ -5685,4 +8063,5 @@ function update(dt){
+     G.chapterId=G.chapterSel;
+     G.stageSel=0;
++    G.stageScroll=0;
+     G.state='stage';
+    }
+@@ -5699,4 +8078,5 @@ function update(dt){
+     if(isStageUnlocked(G.chapterId,i)){G.stageSel=i;break;}
+    }
++   ensureStageVisible(G.stageSel,stages.length);
+   }
+   if(justPressed.ArrowDown||justPressed.KeyS){
+@@ -5704,4 +8084,5 @@ function update(dt){
+     if(isStageUnlocked(G.chapterId,i)){G.stageSel=i;break;}
+    }
++   ensureStageVisible(G.stageSel,stages.length);
+   }
+   if(justPressed.Space||justPressed.Enter){
+@@ -5737,5 +8118,5 @@ function update(dt){
+   if(justPressed.Space||justPressed.Enter){
+    G.easyMode=(G.confirmSel===0);
+-   loadStage(G.chapterId,G.stageId);
++   beginStage();
+   }
+   if(justPressed.Escape)G.state='difficulty';
+@@ -5743,5 +8124,18 @@ function update(dt){
+  }
+ 
++ // ===== BOSS 关：跑图 / 直接开打 =====
++ if(G.state==='bossmode'){
++  if(justPressed.ArrowUp||justPressed.KeyW||justPressed.ArrowDown||justPressed.KeyS)
++   G.bossRunSel=(G.bossRunSel+1)%2;
++  if(justPressed.Space||justPressed.Enter){
++   G.skipRun=(G.bossRunSel===1);
++   loadStage(G.chapterId,G.stageId);
++  }
++  if(justPressed.Escape)G.state='confirm_easy';
++  return;
++ }
++
+  if(G.state==='dead'||G.state==='win'){
++  bankCoins();
+   G.endTimer+=dt;
+   updateParticles(dt);
+@@ -5767,4 +8161,5 @@ function update(dt){
+  updateParasiteSpawns(dt);
+  checkCollisions();
++ if(G.state==='run'){ spawnCoinsRun(); updateCoins(dt); }
+ 
+  if(G.state==='run'){
+@@ -5772,4 +8167,5 @@ function update(dt){
+    // 横版：正常滚动
+    G.distance=player.worldX-220;
++   if(G.skipRun)G.distance=G.stageLength+1;   // 选择「直接打 BOSS」
+    if(G.mode==='endless'){
+     G.speed=340+Math.min(300,G.distance*0.006);
+@@ -5781,8 +8177,21 @@ function update(dt){
+    G.camY=0;
+ 
+-   // 到达关卡长度 → BOSS 或通关
+-   if(G.distance>G.stageLength&&!G.bossTriggered){
+-    if(G.stageConfig.hasBoss)startBoss();
+-    else{
++   // BOSS WARNING 定身倒计时
++   if(G.bossWarnT>0){
++    G.bossWarnT-=dt;
++    if(G.bossWarnT<=0)startBoss();
++   }else if((G.distance>G.stageLength||G.skipRun)&&!G.bossTriggered){
++    // 到达关卡长度 → BOSS 或通关
++    if(G.stageConfig&&(G.stageConfig.hasBoss||G.stageConfig.bossKind)){
++     if(G.stageConfig.bossKind==='zhenyu'){
++      G.bossWarnT=1.8;
++      showMsg('⚠ BOSS WARNING · 镇狱幽魇',2.0);
++      G.shake=Math.max(G.shake,12);
++      // 在脚下补一块平台，避免警示期间掉下去
++      G.platforms.push({x:player.worldX-90,y:player.worldY+player.h,w:220,h:22});
++     }else{
++      startBoss();
++     }
++    }else{
+      G.state='win';
+      G.endTimer=0;
+@@ -5867,4 +8276,5 @@ function update(dt){
+  }else if(G.state==='boss'){
+   updateBoss(dt);
++  updateTornado(dt);
+  }
+ 
+@@ -5875,4 +8285,5 @@ function update(dt){
+ function activateMenu(){
+  ensureAudio();
++ bankCoins();
+  if(G.menuSel===0){
+   // 故事模式
+@@ -5891,5 +8302,8 @@ function activateMenu(){
+   loadEndless();
+  }else if(G.menuSel===2){
+-  showMsg('暂未实现读档（进度自动保存）',2);
++  showMsg('进度自动保存，直接选关即可',2);
++ }else if(G.menuSel===3){
++  G.state='shop';
++  G.shopSel=0;
+  }
+ }
+@@ -5948,6 +8362,7 @@ function loadEndless(){
+  player.slideTime=0;
+  player.prevDown=false;
+- player.hp=10;
+- player.maxHp=10;
++ player.maxHp=10+SHOP.hp;
++ player.hp=player.maxHp;
++ G.coins=[];G.nextCoinX=900;G.nextCoinY=0;G.runCoins=0;
+  player.invuln=0;
+  player.animTime=0;
+@@ -5966,4 +8381,77 @@ function loadEndless(){
+ // ==================== 渲染主函数 ====================
+ // ==================== 渲染主函数 ====================
++// ==================== 武器：弧形剑气 ====================
++function fireSlash(){
++ if(G.state!=='run'&&G.state!=='boss')return false;
++ if(G.slashCd>0)return false;
++ G.slashCd=SLASH_CD;
++ const p=player;
++ G.slashes.push({x:p.worldX+22,y:p.worldY+p.h/2,t:0,r:70,hitBoss:false,hits:[]});
++ SFX.dash();
++ addParticles(p.worldX+34,p.worldY+p.h/2,14,'#bffcff',40,220);
++ G.shake=Math.max(G.shake,6);
++ return true;
++}
++function updateSlashes(dt){
++ if(G.slashCd>0){G.slashCd-=dt;if(G.slashCd<0)G.slashCd=0;}
++ for(let i=G.slashes.length-1;i>=0;i--){
++  const s=G.slashes[i];
++  s.t+=dt;
++  s.x+=SLASH_SPEED*dt;
++  s.r=70+Math.min(1,s.t/0.35)*60;
++  const box={x:s.x-12,y:s.y-s.r,w:80,h:s.r*2};
++  for(const o of G.obstacles){
++   if(o.dead||o.hit)continue;
++   if(o.type==='ropeGap')continue;
++   if(s.hits.indexOf(o)>=0)continue;
++   if(rectsOverlap(box,{x:o.x,y:o.y,w:o.w||30,h:o.h||30})){
++    s.hits.push(o);
++    o.dead=true;
++    addParticles(o.x+(o.w||30)/2,o.y+(o.h||30)/2,10,'#bffcff',50,240);
++   }
++  }
++  if(G.boss&&!s.hitBoss&&rectsOverlap(box,{x:G.boss.x,y:G.boss.y,w:G.boss.w||90,h:G.boss.h||120})){
++   s.hitBoss=true;
++   damageBoss(SLASH_DMG);
++   addParticles(G.boss.x,G.boss.y+40,16,'#ffd166',60,280);
++   G.shake=Math.max(G.shake,10);
++  }
++  // 弧形剑气消除 boss 弹幕
++  for(let j=G.bullets.length-1;j>=0;j--){
++   const bl=G.bullets[j];
++   const br=bl.r||8;
++   if(rectsOverlap(box,{x:bl.x-br,y:bl.y-br,w:br*2,h:br*2})){
++    addParticles(bl.x,bl.y,6,'#39ff88',40,180);
++    G.bullets.splice(j,1);
++   }
++  }
++  if(s.x>G.camX+W+140)G.slashes.splice(i,1);
++ }
++}
++function drawSlashes(){
++ for(const s of G.slashes){
++  const sx=s.x-G.camX, sy=s.y+G.camY;
++  const a=clamp(1-s.t/0.95,0,1);
++  if(a<=0)continue;
++  ctx.save();
++  ctx.translate(sx,sy);
++  ctx.globalAlpha=a;
++  ctx.lineCap='round';
++  ctx.strokeStyle='rgba(127,212,255,0.30)';ctx.lineWidth=28;
++  ctx.beginPath();ctx.arc(0,0,s.r,-1.05,1.05);ctx.stroke();
++  const g=ctx.createLinearGradient(-30,-s.r,40,s.r);
++  g.addColorStop(0,'#ffffff');g.addColorStop(0.5,'#bffcff');g.addColorStop(1,'#7fd4ff');
++  ctx.strokeStyle=g;ctx.lineWidth=13;
++  ctx.beginPath();ctx.arc(0,0,s.r,-1.0,1.0);ctx.stroke();
++  ctx.strokeStyle='rgba(255,255,255,0.95)';ctx.lineWidth=4;
++  ctx.beginPath();ctx.arc(0,0,s.r,-0.75,0.75);ctx.stroke();
++  ctx.strokeStyle='rgba(191,252,255,0.22)';ctx.lineWidth=8;
++  for(let k=1;k<=3;k++){
++   ctx.beginPath();ctx.arc(-k*34,0,s.r*0.9,-0.8,0.8);ctx.stroke();
++  }
++  ctx.globalAlpha=1;
++  ctx.restore();
++ }
++}
+ function render(){
+  ctx.setTransform(1,0,0,1,0,0);
+@@ -5979,4 +8467,5 @@ function render(){
+  drawBackground();
+  drawGround();
++ drawRope();
+  drawCrust();
+  drawHeatWave();
+@@ -6012,4 +8501,23 @@ function render(){
+    }
+   }
++  // ===== 浮空关卡平台 =====
++  if(G.floatMode){
++   const ch=chapterOf(G.chapterId);
++   for(const pl of G.platforms){
++    const x=pl.x-G.camX, y=pl.y;
++    if(y>H+60||y<-60)continue;
++    ctx.fillStyle=ch.groundBg;
++    ctx.fillRect(Math.round(x),Math.round(y),pl.w,pl.h+10);
++    ctx.fillStyle=ch.groundTop;
++    ctx.fillRect(Math.round(x),Math.round(y),pl.w,5);
++    ctx.fillStyle=ch.accent;
++    ctx.fillRect(Math.round(x),Math.round(y),pl.w,2);
++    ctx.fillStyle=ch.groundLine;
++    for(let i=0;i<Math.floor(pl.w/20);i++){
++     ctx.fillRect(Math.round(x+i*20+4),Math.round(y+pl.h+10),12,6);
++    }
++   }
++  }
++
+   // ===== 障碍物 =====
+   for(const o of G.obstacles){
+@@ -6030,9 +8538,12 @@ function render(){
+   drawParasiteSpawns();
+   if(G.boss)drawBoss();
++  if(G.tornado)drawTornado();
+   drawBalls();
+   drawBullets();
+   drawShurikens();
+   drawLavaTide();
++  drawSlashes();
+   drawPlayer();
++  drawCoins();
+   drawParticles();
+   drawUI();
+@@ -6049,7 +8560,9 @@ function render(){
+  else if(G.state==='difficulty')drawDifficulty();
+  else if(G.state==='confirm_easy')drawConfirmEasy();
++ else if(G.state==='bossmode')drawBossMode();
+  else if(G.state==='dead')drawDeadOverlay();
+  else if(G.state==='win')drawWinOverlay();
+  else if(paused)drawPause();
++ else if(G.state==='shop')drawShop();
+ }
+ 
+@@ -6062,7 +8575,13 @@ canvas.addEventListener('pointerdown',e=>{
+  const y=((e.clientY-rect.top)/rect.height)*H;
+ 
++ // ===== 武器：剑气图标 =====
++ if((G.state==='run'||G.state==='boss')&&!paused){
++  const ix=24,iy=H-72,is=52;
++  if(x>=ix-8&&x<=ix+is+8&&y>=iy-8&&y<=iy+is+8){fireSlash();return;}
++ }
++
+  // ===== 主菜单 =====
+  if(G.state==='menu'){
+-  const items=[{y:300},{y:366},{y:432}];
++  const items=[{y:300},{y:366},{y:432},{y:498}];
+   for(let i=0;i<items.length;i++){
+    if(y>items[i].y-36&&y<items[i].y+36){
+@@ -6075,4 +8594,40 @@ canvas.addEventListener('pointerdown',e=>{
+  }
+ 
++ // ===== 商店点击 =====
++ if(G.state==='shop'){
++  const rows=[{y:200},{y:255},{y:310},{y:365},{y:420},{y:475}];
++  // 先判每行右侧的「重置」小按钮
++  for(let i=0;i<3;i++){
++   const ry=rows[i].y;
++   if(x>=W/2+160&&x<=W/2+320&&y>=ry-24&&y<=ry+24){
++    G.shopSel=i;shopReset(i);return;
++   }
++  }
++  for(let i=0;i<rows.length;i++){
++   if(y>rows[i].y-34&&y<rows[i].y+34){
++    G.shopSel=i;
++    shopBuy(i);
++    return;
++   }
++  }
++  return;
++ }
++
++ // ===== 暂停菜单点击 =====
++ if(paused){
++  const startY=200,itemH=70;
++  for(let i=0;i<3;i++){
++   const yy=startY+i*itemH;
++   if(y>yy-28&&y<yy+28){
++    G.pauseSel=i;
++    if(i===0){paused=false;try{resumeGlobalMusic();}catch(e){}}
++    else if(i===1){SETTINGS.ropeBottomJump=!SETTINGS.ropeBottomJump;saveSettings();}
++    else {paused=false;G.state='menu';}
++    return;
++   }
++  }
++  return;
++ }
++
+  // ===== 章节选择 =====
+  if(G.state==='chapter'){
+@@ -6100,18 +8655,9 @@ canvas.addEventListener('pointerdown',e=>{
+   const stages=chapter.stages;
+   const startY=200,itemH=68;
++  // 记录按下位置：拖动=上下拉列表；抬起且未移动才算点击选关
++  ssDrag={y0:y,scroll0:G.stageScroll,moved:false,hit:-1};
+   for(let i=0;i<stages.length;i++){
+-   const yy=startY+i*itemH;
+-   if(y>yy-34&&y<yy+34){
+-    // 检查是否解锁
+-    if(isStageUnlocked(G.chapterId,i)){
+-     G.stageId=i;
+-     G.stageSel=i;
+-     G.diffSel=G.difficulty;
+-     G.state='difficulty';
+-    }else{
+-     showMsg('🔒 请先通关上一关',1.5);
+-    }
+-    return;
+-   }
++   const yy=startY+i*itemH-G.stageScroll;
++   if(y>yy-34&&y<yy+34){ ssDrag.hit=i; return; }
+   }
+   if(y>H-90)G.state='chapter';
+@@ -6138,13 +8684,19 @@ canvas.addEventListener('pointerdown',e=>{
+  // ===== 是否降低难度 =====
+  if(G.state==='confirm_easy'){
+-  if(y>310&&y<372){
+-   G.easyMode=true;
+-   loadStage(G.chapterId,G.stageId);
+-   return;
+-  }
+-  if(y>388&&y<452){
+-   G.easyMode=false;
+-   loadStage(G.chapterId,G.stageId);
+-   return;
++  if(y>310&&y<372){ G.easyMode=true; beginStage(); return; }
++  if(y>388&&y<452){ G.easyMode=false; beginStage(); return; }
++  return;
++ }
++
++ // ===== BOSS 关：跑图 / 直接开打 =====
++ if(G.state==='bossmode'){
++  for(let i=0;i<2;i++){
++   const yy=300+i*96;
++   if(x>W/2-280&&x<W/2+280&&y>yy-38&&y<yy+38){
++    G.bossRunSel=i;
++    G.skipRun=(i===1);
++    loadStage(G.chapterId,G.stageId);
++    return;
++   }
+   }
+   return;
+@@ -6165,4 +8717,34 @@ canvas.addEventListener('pointerdown',e=>{
+ },{passive:false});
+ 
++// ==================== 选关：拖动 / 滚轮上下拉 ====================
++let ssDrag=null;
++canvas.addEventListener('pointermove',e=>{
++ if(G.state!=='stage'||!ssDrag)return;
++ const rect=canvas.getBoundingClientRect();
++ const gy=((e.clientY-rect.top)/rect.height)*H;
++ const dy=gy-ssDrag.y0;
++ if(Math.abs(dy)>8)ssDrag.moved=true;
++ if(ssDrag.moved){
++  G.stageScroll=ssDrag.scroll0-dy;
++  clampStageScroll(chapterOf(G.chapterId).stages.length);
++ }
++},{passive:false});
++canvas.addEventListener('pointerup',e=>{
++ if(G.state!=='stage'){ ssDrag=null; return; }
++ const d=ssDrag; ssDrag=null;
++ if(!d||d.moved||d.hit<0)return;
++ if(isStageUnlocked(G.chapterId,d.hit)){
++  G.stageId=d.hit; G.stageSel=d.hit;
++  G.diffSel=G.difficulty;
++  G.state='difficulty';
++ }else showMsg('🔒 请先通关上一关',1.5);
++});
++canvas.addEventListener('wheel',e=>{
++ if(G.state!=='stage')return;
++ G.stageScroll+=Math.sign(e.deltaY)*48;
++ clampStageScroll(chapterOf(G.chapterId).stages.length);
++ e.preventDefault();
++},{passive:false});
++
+ // ==================== 主循环 ====================
+ let lastTime=performance.now();

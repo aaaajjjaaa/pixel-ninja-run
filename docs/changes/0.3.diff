@@ -1,0 +1,1907 @@
+diff --git a/0.2/game.html b/0.3/game.html
+--- a/0.2/game.html
++++ b/0.3/game.html
+@@ -30,4 +30,27 @@
+   #btn-right{left:164px;bottom:23px;width:64px;height:64px;font-size:28px;display:none;}
+   #btn-pause{top:12px;right:12px;width:48px;height:48px;font-size:16px;display:none;}
++
++  /* ===== 自定义音乐 UI ===== */
++  #music-ui{
++    position:fixed;left:12px;top:12px;z-index:150;
++    display:none;flex-direction:column;gap:6px;pointer-events:auto;
++  }
++  .music-btn{
++    background:rgba(40,25,75,0.85);color:#e0d8ff;
++    padding:8px 14px;border:2px solid rgba(200,180,255,0.6);
++    border-radius:8px;font-family:"Courier New",monospace;font-size:13px;
++    font-weight:bold;cursor:pointer;text-align:center;
++    box-shadow:0 0 12px rgba(120,80,220,0.4);
++    -webkit-user-select:none;user-select:none;
++    transition:background 0.1s,border-color 0.1s;
++  }
++  .music-btn:hover,.music-btn:active{
++    background:rgba(140,90,220,0.85);border-color:#ffd166;
++  }
++  .music-btn.small{
++    font-size:11px;padding:5px 10px;font-weight:normal;
++    background:rgba(20,12,40,0.85);color:#8b7fd4;border-color:rgba(120,90,200,0.4);
++  }
++  #music-clear{background:rgba(90,20,40,0.85);border-color:rgba(255,110,140,0.6);color:#ffb0c0;}
+ </style>
+ </head>
+@@ -35,4 +58,11 @@
+ <div id="wrap"><canvas id="game"></canvas></div>
+ 
++<div id="music-ui">
++  <label class="music-btn" for="boss-music-input">🎵 自定义BOSS音乐</label>
++  <input id="boss-music-input" type="file" accept="audio/*" style="display:none;">
++  <div id="music-name" class="music-btn small">未选择</div>
++  <div id="music-clear" class="music-btn small" style="display:none;">✖ 清除</div>
++</div>
++
+ <div id="touch-controls">
+   <div id="btn-jump" class="tbtn">跳</div>
+@@ -56,5 +86,7 @@ const MAX_JUMPS = 3;
+ const SLIDE_TIME = 1.8;
+ const INVULN_TIME = 0.7;
+-const PIT_SAFE_CHANCE = 0.45;   // 掉坑不受伤概率
++const PIT_SAFE_CHANCE = 0.45;
++const RUN_LENGTH = 65000;
++const BOSS_BASE_HP = 200;
+ 
+ const canvas = document.getElementById('game');
+@@ -76,9 +108,10 @@ let musicTimer = null, musicPlaying = false;
+ let audioReady = false, muted = false;
+ 
++// 自定义 BOSS 音乐
++let customBossMusic = null;
++let customMusicObjectURL = null;
++
+ function ensureAudio() {
+-  if (audioReady) {
+-    if (actx.state === 'suspended') actx.resume();
+-    return;
+-  }
++  if (audioReady) { if (actx.state === 'suspended') actx.resume(); return; }
+   try {
+     const AC = window.AudioContext || window.webkitAudioContext;
+@@ -93,7 +126,6 @@ function ensureAudio() {
+     audioReady = true;
+     if (actx.state === 'suspended') actx.resume();
+-  } catch (e) { console.warn('Audio init failed', e); }
++  } catch (e) {}
+ }
+-
+ function playTone(freq, type, dur, vol, freq2) {
+   if (!audioReady || muted || !actx) return;
+@@ -109,5 +141,4 @@ function playTone(freq, type, dur, vol, freq2) {
+   o.start(t); o.stop(t + dur + 0.02);
+ }
+-
+ function playNoise(dur, freq, vol, q) {
+   if (!audioReady || muted || !actx) return;
+@@ -130,5 +161,4 @@ function playNoise(dur, freq, vol, q) {
+   src.start(t); src.stop(t + dur + 0.02);
+ }
+-
+ const SFX = {
+   jump: (n) => playTone(480 + (n || 1) * 80, 'square', 0.13, 0.09, 760 + (n || 1) * 110),
+@@ -136,8 +166,14 @@ const SFX = {
+   hurt: () => { playTone(400, 'sawtooth', 0.32, 0.16, 70); playNoise(0.18, 400, 0.1); },
+   pickup: () => { playTone(880, 'triangle', 0.09, 0.11, 1320); setTimeout(()=>playTone(1320,'triangle',0.07,0.08),70); },
++  heal: () => { playTone(660,'triangle',0.1,0.1,990); setTimeout(()=>playTone(990,'triangle',0.1,0.1),90); setTimeout(()=>playTone(1320,'triangle',0.1,0.08),180); },
+   bossHit: () => playTone(180, 'square', 0.13, 0.13, 100),
+   pop: () => playTone(200, 'square', 0.16, 0.11, 480),
+   laser: () => playTone(1400, 'sawtooth', 0.4, 0.08, 500),
+   missile: () => playTone(300, 'sawtooth', 0.35, 0.09, 900),
++  spike: () => playNoise(0.12, 2200, 0.09, 2),
++  arrow: () => playTone(1200, 'sawtooth', 0.15, 0.08, 400),
++  explode: () => { playNoise(0.4, 250, 0.16, 0.8); playTone(120,'square',0.3,0.1,40); },
++  boomerang: () => playTone(600,'triangle',0.3,0.08,900),
++  poison: () => playNoise(0.25, 500, 0.1, 1.2),
+ };
+ 
+@@ -157,8 +193,7 @@ const MUSIC_NOTES = [110, 130.8, 155.6, 130.8, 110, 155.6, 185, 155.6,
+ let musicIdx = 0;
+ 
+-function startBossMusic() {
++function startBuiltinBossMusic() {
+   if (!audioReady || musicPlaying) return;
+-  musicPlaying = true;
+-  musicIdx = 0;
++  musicPlaying = true; musicIdx = 0;
+   musicTimer = setInterval(() => {
+     if (!audioReady || !musicPlaying || paused || muted) return;
+@@ -173,5 +208,4 @@ function startBossMusic() {
+     o.connect(g); g.connect(musicGain);
+     o.start(t); o.stop(t + 0.5);
+-    // 每 4 拍加一层低音
+     if (musicIdx % 4 === 0) {
+       const o2 = actx.createOscillator();
+@@ -189,10 +223,87 @@ function startBossMusic() {
+ }
+ 
++function startBossMusic() {
++  // 优先使用自定义音乐
++  if (customBossMusic) {
++    try {
++      customBossMusic.currentTime = 0;
++      customBossMusic.muted = muted;
++      const p = customBossMusic.play();
++      if (p && p.catch) p.catch(()=>{});
++    } catch (e) {}
++    return;
++  }
++  startBuiltinBossMusic();
++}
++
+ function stopBossMusic() {
++  if (customBossMusic) {
++    try { customBossMusic.pause(); customBossMusic.currentTime = 0; } catch(e) {}
++  }
+   if (musicTimer) clearInterval(musicTimer);
+-  musicTimer = null;
+-  musicPlaying = false;
++  musicTimer = null; musicPlaying = false;
++}
++
++// ---- 自定义音乐 UI ----
++const musicUI = document.getElementById('music-ui');
++const musicInput = document.getElementById('boss-music-input');
++const musicName = document.getElementById('music-name');
++const musicClear = document.getElementById('music-clear');
++
++function setCustomMusic(file) {
++  if (!file) return;
++  if (customBossMusic) {
++    try { customBossMusic.pause(); } catch(e) {}
++    customBossMusic = null;
++  }
++  if (customMusicObjectURL) {
++    URL.revokeObjectURL(customMusicObjectURL);
++    customMusicObjectURL = null;
++  }
++  try {
++    customMusicObjectURL = URL.createObjectURL(file);
++    customBossMusic = new Audio(customMusicObjectURL);
++    customBossMusic.loop = true;
++    customBossMusic.volume = 0.55;
++    customBossMusic.muted = muted;
++    customBossMusic.preload = 'auto';
++    const display = file.name.length > 18 ? file.name.slice(0, 16) + '…' : file.name;
++    musicName.textContent = '🎵 ' + display;
++    musicName.style.color = '#ffd166';
++    musicClear.style.display = 'block';
++    showMsg('🎵 已加载 BOSS 音乐', 1.8);
++  } catch (e) {
++    showMsg('音乐加载失败', 1.6);
++  }
++}
++
++function clearCustomMusic() {
++  if (customBossMusic) {
++    try { customBossMusic.pause(); } catch(e) {}
++    customBossMusic = null;
++  }
++  if (customMusicObjectURL) {
++    URL.revokeObjectURL(customMusicObjectURL);
++    customMusicObjectURL = null;
++  }
++  musicName.textContent = '未选择';
++  musicName.style.color = '';
++  musicClear.style.display = 'none';
++  showMsg('已清除自定义音乐', 1.4);
+ }
+ 
++musicInput.addEventListener('change', (e) => {
++  const file = e.target.files && e.target.files[0];
++  if (file) {
++    ensureAudio();
++    setCustomMusic(file);
++  }
++  e.target.value = '';
++});
++musicClear.addEventListener('click', () => {
++  ensureAudio();
++  clearCustomMusic();
++});
++
+ // ============================ 难度配置 ============================
+ const DIFFS = [
+@@ -210,5 +321,7 @@ let cheatBuffer = '';
+ let msg = '';
+ let msgT = 0;
+-const SAVE_KEY = 'ninja_run_save_v3';
++const SAVE_KEY = 'ninja_run_save_v5';
++const BOARD_KEY = 'ninja_run_board_v5';
++const ENDLESS_KEY = 'ninja_run_endless_v5';
+ 
+ const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+@@ -229,4 +342,5 @@ window.addEventListener('keydown', e => {
+     muted = !muted;
+     if (masterGain) masterGain.gain.value = muted ? 0 : 0.5;
++    if (customBossMusic) customBossMusic.muted = muted;
+     showMsg(muted ? '🔇 已静音' : '🔊 音效开启', 1.2);
+     return;
+@@ -275,4 +389,10 @@ function bindBtn(el, code) {
+   el.addEventListener('pointercancel', up, {passive: false});
+   el.addEventListener('lostpointercapture', up, {passive: false});
++  // 额外：手指滑出按钮范围也释放
++  el.addEventListener('pointerleave', e => {
++    if (e.buttons === 0) {
++      releaseKey(code); el.classList.remove('active');
++    }
++  });
+ }
+ bindBtn(btnJump,  'Space');
+@@ -284,5 +404,5 @@ bindBtn(btnPause, 'Escape');
+ function updateTouchButtons() {
+   if (!isTouchDevice) return;
+-  const inGame = (G.state === 'run' || G.state === 'boss');
++  const inGame = (G.state === 'run' || G.state === 'boss' || G.state === 'endless');
+   const showLR = (G.state === 'boss');
+   btnJump.style.display  = inGame ? 'flex' : 'none';
+@@ -293,4 +413,11 @@ function updateTouchButtons() {
+ }
+ 
++// 音乐 UI 显示逻辑
++function updateMusicUI() {
++  const show = (G.state === 'menu' || G.state === 'difficulty' ||
++                paused || G.state === 'dead' || G.state === 'win');
++  musicUI.style.display = show ? 'flex' : 'none';
++}
++
+ canvas.addEventListener('pointerdown', e => {
+   if (!isTouchDevice) return;
+@@ -300,5 +427,15 @@ canvas.addEventListener('pointerdown', e => {
+   const y = ((e.clientY - rect.top)  / rect.height) * H;
+ 
+-  if (G.state === 'menu') { G.state = 'difficulty'; G.diffSel = G.difficulty; return; }
++  if (G.state === 'menu') {
++    const items = [{ y: 300 }, { y: 366 }, { y: 432 }];
++    for (let i = 0; i < items.length; i++) {
++      if (y > items[i].y - 26 && y < items[i].y + 26) {
++        G.menuSel = i;
++        activateMenu();
++        return;
++      }
++    }
++    return;
++  }
+   if (G.state === 'difficulty') {
+     const startY = 160, itemH = 56, boxW = 620, boxX = (W - boxW) / 2;
+@@ -306,5 +443,5 @@ canvas.addEventListener('pointerdown', e => {
+       const yy = startY + i * itemH;
+       if (x > boxX && x < boxX + boxW && y > yy - 24 && y < yy + 26) {
+-        G.diffSel = i; G.difficulty = i; reset(); return;
++        G.diffSel = i; G.difficulty = i; reset('story'); return;
+       }
+     }
+@@ -313,5 +450,5 @@ canvas.addEventListener('pointerdown', e => {
+   }
+   if (G.state === 'dead' || G.state === 'win') {
+-    if (G.endTimer > 0.8) { G.state = 'difficulty'; G.diffSel = G.difficulty; }
++    if (G.endTimer > 1.0) { G.state = 'menu'; }
+     return;
+   }
+@@ -321,5 +458,4 @@ canvas.addEventListener('pointerdown', e => {
+ const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+ const rand = (a,b) => a + Math.random() * (b - a);
+-
+ function rectsOverlap(a,b){
+   return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+@@ -338,5 +474,4 @@ const PAL = {
+   b:'#1e1e2e', B:'#2e2e44', k:'#0a0a12', g:'#c9a227',
+ };
+-
+ const HEAD = [
+   ".....DDDDDD.....","....DddddddD....","...DddddddddD...","...DddddddddD...",
+@@ -350,5 +485,4 @@ const GRID = {
+   jump: [...HEAD,"...bbb..bbb.....","..bbb....bbb....","..kkk....kkk....","................"],
+ };
+-
+ function buildSprite(rows, palette, px) {
+   const w = rows[0].length * px, h = rows.length * px;
+@@ -381,9 +515,13 @@ for (let i = 0; i < 90; i++) {
+ // ============================ 游戏状态 ============================
+ const G = {
+-  state: 'menu', t: 0, camX: 0, speed: 340, distance: 0,
++  state: 'menu', mode: 'story',
++  t: 0, camX: 0, speed: 340, distance: 0,
+   obstacles: [], nextObsX: 1200, particles: [],
+-  balls: [], shurikens: [], bullets: [], timers: [],
++  balls: [], shurikens: [], bullets: [], heals: [], timers: [],
+   boss: null, shake: 0, bossTriggered: false, endTimer: 0,
+-  banner: '', bannerT: 0, difficulty: 1, diffSel: 1,
++  banner: '', bannerT: 0, difficulty: 1, diffSel: 1, menuSel: 0,
++  score: 0, hpLost: 0, healTimer: 0,
++  bossStartTime: 0, bossTime: 0,
++  deathCause: '',
+ };
+ 
+@@ -397,5 +535,4 @@ const player = {
+ function after(delay, fn) { G.timers.push({ t: delay, fn }); }
+ function playerRect() { return { x: player.worldX - PLAYER_W/2, y: player.y, w: PLAYER_W, h: player.h }; }
+-
+ function addParticles(x, y, count, color, spread, speed) {
+   for (let i = 0; i < count; i++) {
+@@ -409,17 +546,59 @@ function addParticles(x, y, count, color, spread, speed) {
+ function showMsg(text, time) { msg = text; msgT = time || 1.6; }
+ 
++// ============================ 榜单与评级 ============================
++function getBoard() {
++  try { return JSON.parse(localStorage.getItem(BOARD_KEY)) || []; }
++  catch(e) { return []; }
++}
++function addToBoard(record) {
++  const board = getBoard();
++  board.push(record);
++  board.sort((a,b) => a.time - b.time);
++  const trimmed = board.slice(0, 5);
++  try { localStorage.setItem(BOARD_KEY, JSON.stringify(trimmed)); } catch(e) {}
++  return trimmed;
++}
++function rateBoss(time, hpLost) {
++  if (time <= 90 && hpLost <= 2) return { r: 'S', color: '#ffd166' };
++  if (time <= 120 && hpLost <= 4) return { r: 'A', color: '#7fd4ff' };
++  if (time <= 150 && hpLost <= 6) return { r: 'B', color: '#8bff9b' };
++  return { r: 'C', color: '#8b7fd4' };
++}
++function rateEndless(score) {
++  if (score >= 30000) return { r: 'SSS', color: '#ffd166' };
++  if (score >= 20000) return { r: 'SS', color: '#ff9bd4' };
++  if (score >= 12000) return { r: 'S', color: '#7fd4ff' };
++  if (score >= 6000) return { r: 'A', color: '#8bff9b' };
++  if (score >= 2000) return { r: 'B', color: '#c4b5ff' };
++  return { r: 'C', color: '#8b7fd4' };
++}
++function getBestEndless() {
++  try { return parseInt(localStorage.getItem(ENDLESS_KEY)) || 0; }
++  catch(e) { return 0; }
++}
++function saveBestEndless(score) {
++  if (score > getBestEndless()) {
++    try { localStorage.setItem(ENDLESS_KEY, score); } catch(e) {}
++  }
++}
++
+ // ============================ 重置 ============================
+-function reset() {
++function reset(mode) {
+   const diff = DIFFS[G.difficulty];
+-  G.state = 'run'; G.t = 0; G.speed = 340; G.distance = 0;
++  G.mode = mode || 'story';
++  G.state = (G.mode === 'endless') ? 'endless' : 'run';
++  G.t = 0; G.speed = 340; G.distance = 0;
+   G.obstacles = []; G.nextObsX = 1200; G.particles = [];
+-  G.balls = []; G.shurikens = []; G.bullets = []; G.timers = [];
++  G.balls = []; G.shurikens = []; G.bullets = []; G.heals = []; G.timers = [];
+   G.boss = null; G.shake = 0; G.bossTriggered = false; G.endTimer = 0;
+   G.banner = ''; G.bannerT = 0;
++  G.score = 0; G.hpLost = 0; G.healTimer = 15;
++  G.bossStartTime = 0; G.bossTime = 0; G.deathCause = '';
+ 
+   player.worldX = 220; player.y = GROUND_Y - PLAYER_H; player.vy = 0;
+   player.h = PLAYER_H; player.onGround = true; player.jumps = 0;
+   player.sliding = false; player.slideTime = 0; player.prevDown = false;
+-  player.hp = diff.hp; player.maxHp = diff.hp;
++  player.hp = (G.mode === 'endless') ? 10 : diff.hp;
++  player.maxHp = player.hp;
+   player.invuln = 0; player.animTime = 0; player.diving = false;
+ 
+@@ -433,8 +612,9 @@ function saveGame() {
+   if (G.state !== 'run' && G.state !== 'boss') { showMsg('当前状态无法存档'); return; }
+   const data = {
+-    state: G.state, t: G.t, camX: G.camX, speed: G.speed, distance: G.distance,
++    state: G.state, mode: 'story', t: G.t, camX: G.camX, speed: G.speed, distance: G.distance,
+     obstacles: G.obstacles, nextObsX: G.nextObsX,
+     balls: G.balls, shurikens: G.shurikens, bullets: G.bullets,
+     boss: G.boss, bossTriggered: G.bossTriggered, difficulty: G.difficulty,
++    hpLost: G.hpLost, bossStartTime: G.bossStartTime,
+     player: {
+       worldX: player.worldX, y: player.y, vy: player.vy, h: player.h,
+@@ -448,5 +628,4 @@ function saveGame() {
+   catch (e) { showMsg('✘ 存档失败'); }
+ }
+-
+ function loadGame() {
+   const raw = localStorage.getItem(SAVE_KEY);
+@@ -454,4 +633,5 @@ function loadGame() {
+   try {
+     const d = JSON.parse(raw);
++    G.mode = 'story';
+     G.state = d.state; G.t = d.t || 0; G.camX = d.camX || 0;
+     G.speed = d.speed || 340; G.distance = d.distance || 0;
+@@ -461,4 +641,6 @@ function loadGame() {
+     G.bossTriggered = !!d.bossTriggered;
+     G.difficulty = (typeof d.difficulty === 'number') ? d.difficulty : 1;
++    G.hpLost = d.hpLost || 0;
++    G.bossStartTime = d.bossStartTime || 0;
+     G.particles = []; G.timers = []; G.shake = 0;
+     G.banner = ''; G.bannerT = 0; G.endTimer = 0;
+@@ -479,5 +661,4 @@ function startSlide() {
+   SFX.slide();
+ }
+-
+ function endSlide() {
+   const p = player;
+@@ -485,10 +666,10 @@ function endSlide() {
+   p.y -= (PLAYER_H - PLAYER_SLIDE_H); p.h = PLAYER_H;
+ }
+-
+ function standBlocked() {
+   const standRect = { x: player.worldX - PLAYER_W/2,
+     y: (player.y + player.h) - PLAYER_H, w: PLAYER_W, h: PLAYER_H };
+   for (const o of G.obstacles) {
+-    if (o.type === 'bar' || o.type === 'crate' || o.type === 'spike') {
++    if (o.type === 'bar' || o.type === 'crate' || o.type === 'spike' ||
++        o.type === 'target' || o.type === 'starfruit') {
+       if (rectsOverlap(standRect, { x: o.x, y: o.y, w: o.w, h: o.h })) return true;
+     }
+@@ -502,5 +683,5 @@ function updatePlayer(dt) {
+   if (p.invuln > 0) p.invuln -= dt;
+ 
+-  if (G.state === 'run') {
++  if (G.state === 'run' || G.state === 'endless') {
+     p.worldX += G.speed * dt;
+   } else if (G.state === 'boss') {
+@@ -540,9 +721,15 @@ function updatePlayer(dt) {
+   }
+ 
++  // ===== 滑铲时长处理（修复：不再依赖 downHeld，一定会自动结束） =====
+   if (p.sliding) {
+     p.slideTime -= dt;
+     const blocked = standBlocked();
+-    if (blocked) p.slideTime = Math.max(p.slideTime, 0.2);
+-    else if (p.slideTime <= 0 && !downHeld) endSlide();
++    if (blocked) {
++      // 被障碍卡住：维持滑铲一小段时间
++      p.slideTime = Math.max(p.slideTime, 0.15);
++    } else if (p.slideTime <= 0) {
++      // 时间到，自动结束（即使一直按着 ↓ 也结束）
++      endSlide();
++    }
+   }
+ 
+@@ -557,5 +744,4 @@ function updatePlayer(dt) {
+     }
+   }
+-
+   let landY = overPit ? Infinity : GROUND_Y;
+   if (p.vy >= 0) {
+@@ -569,5 +755,4 @@ function updatePlayer(dt) {
+     }
+   }
+-
+   if (p.y + p.h >= landY && landY !== Infinity) {
+     if (!p.onGround) addParticles(p.worldX, landY - 4, 7, '#7a6bc4', 20, 110);
+@@ -577,5 +762,4 @@ function updatePlayer(dt) {
+   }
+ 
+-  // 掉坑：概率不掉血
+   if (overPit && p.y > H + 40) {
+     const lucky = Math.random() < PIT_SAFE_CHANCE;
+@@ -600,62 +784,83 @@ function updatePlayer(dt) {
+ function spawnObstacles() {
+   while (G.nextObsX < G.camX + W + 500) {
+-    const diff = Math.min(1, G.distance / 6500);
+-    const r = Math.random();
++    const progress = Math.min(1, (G.mode === 'endless' ? G.t / 150 : G.distance / RUN_LENGTH));
++    const diff = Math.min(1, G.distance / 6000);
+     let obs = null;
++    const unlockHeavy = diff > 0.15;
++    const unlockAdvanced = progress > 0.25;
++    const unlockLate = progress > 0.55;
++    const roll = Math.random();
+ 
+-    if (r < 0.14) {
+-      // 坑（更长，带上限）
+-      const w = Math.min(340, 130 + Math.random() * (100 + diff * 200));
++    if (roll < 0.11) {
++      const w = Math.min(360, 130 + Math.random() * (100 + diff * 220));
+       obs = { type: 'pit', x: G.nextObsX, y: GROUND_Y, w, h: 200, hit: false };
+-    } else if (r < 0.24) {
++    } else if (roll < 0.19) {
+       const w = 40 + Math.random() * 50;
+       obs = { type: 'spike', x: G.nextObsX, y: GROUND_Y - 40, w, h: 40, hit: false };
+-    } else if (r < 0.33) {
++    } else if (roll < 0.26) {
+       obs = { type: 'crate', x: G.nextObsX, y: GROUND_Y - 64, w: 52, h: 64, hit: false };
+-    } else if (r < 0.41) {
++    } else if (roll < 0.32) {
+       obs = { type: 'bar', x: G.nextObsX, y: GROUND_Y - 210, w: 72, h: 170, hit: false };
+-    } else if (r < 0.55 && diff > 0.10) {
++    } else if (roll < 0.41 && unlockHeavy) {
+       const pw = 130 + Math.random() * 90;
+       const py = GROUND_Y - 120 - Math.random() * 70;
+       obs = { type: 'platform', x: G.nextObsX, y: py, w: pw, h: 18, hit: false };
+-    } else if (r < 0.67 && diff > 0.06) {
+-      // 飞行蝙蝠（上下摆动 + 缓慢左漂移）
++    } else if (roll < 0.49 && unlockHeavy) {
+       const baseY = GROUND_Y - 110 - Math.random() * 130;
+-      obs = { type: 'enemy', x: G.nextObsX, y: baseY, w: 36, h: 36,
+-        hit: false, baseY, phase: Math.random() * Math.PI * 2,
+-        amp: 40 + Math.random() * 70, spd: 1.6 + Math.random() * 1.6 };
+-    } else if (r < 0.78) {
+-      // 地面奔跑恶魔（朝玩家冲来）
++      obs = { type: 'enemy', x: G.nextObsX, y: baseY, w: 36, h: 36, hit: false,
++        baseY, phase: Math.random() * Math.PI * 2, amp: 40 + Math.random() * 70,
++        spd: 1.6 + Math.random() * 1.6 };
++    } else if (roll < 0.56 && unlockHeavy) {
+       obs = { type: 'runner', x: G.nextObsX + 260, y: GROUND_Y - 42,
+-        w: 42, h: 42, hit: false,
+-        runSpeed: 130 + diff * 130, runPhase: 0,
+-        baseY: GROUND_Y - 42, hopT: Math.random() * 3 };
+-    } else if (r < 0.89) {
+-      // 潜伏地刺怪（靠近时突然弹出）
++        w: 42, h: 42, hit: false, runSpeed: 130 + diff * 140,
++        runPhase: 0, baseY: GROUND_Y - 42, hopT: Math.random() * 3 };
++    } else if (roll < 0.62 && unlockHeavy) {
+       obs = { type: 'popper', x: G.nextObsX, y: GROUND_Y, w: 44, h: 0,
+         hit: false, triggered: false, t: 0, maxH: 95 };
+-    } else {
+-      // 喷火柱
++    } else if (roll < 0.68 && unlockAdvanced) {
+       obs = { type: 'fire', x: G.nextObsX, y: GROUND_Y, w: 56, h: 150,
+         hit: false, t: Math.random() * 2.5, active: false, warning: false };
++    } else if (roll < 0.74 && unlockAdvanced) {
++      obs = { type: 'ceiling', x: G.nextObsX, y: GROUND_Y - 280, w: 96, h: 30,
++        hit: false, t: Math.random() * 1.5, interval: 1.5, spikes: [] };
++    } else if (roll < 0.80 && unlockAdvanced) {
++      obs = { type: 'target', x: G.nextObsX, y: GROUND_Y - 54, w: 46, h: 54,
++        hit: false, t: 0, fired: false, arrows: [] };
++    } else if (roll < 0.86 && unlockLate) {
++      const by = GROUND_Y - 100 - Math.random() * 60;
++      obs = { type: 'boomerang', x: G.nextObsX, y: by, w: 40, h: 40,
++        hit: false, t: 0, vx: 320, returning: false, life: 4 };
++    } else if (roll < 0.92 && unlockLate) {
++      obs = { type: 'starfruit', x: G.nextObsX, y: GROUND_Y - 46, w: 52, h: 46,
++        hit: false, exploded: false, t: 0, shards: [] };
++    } else if (roll < 0.96 && unlockAdvanced) {
++      obs = { type: 'diver', x: G.nextObsX + 500, y: -50, w: 42, h: 42,
++        hit: false, vx: -160 - diff * 100, vy: 200, targetX: 0, diving: false,
++        triggered: false };
++    } else if (unlockAdvanced) {
++      obs = { type: 'poisoner', x: G.nextObsX, y: GROUND_Y - 80, w: 52, h: 60,
++        hit: false, t: 0, interval: 1.6, shots: [] };
++    } else {
++      obs = { type: 'crate', x: G.nextObsX, y: GROUND_Y - 64, w: 52, h: 64, hit: false };
+     }
+ 
+     if (obs) G.obstacles.push(obs);
+ 
+-    // 更密集的生成间隔（原 0.75~1.2 → 0.62~0.98）
+-    G.nextObsX += G.speed * 0.62 + Math.random() * G.speed * 0.36;
++    const baseFac = 0.62 - progress * 0.36;
++    const randFac = 0.36 - progress * 0.24;
++    G.nextObsX += G.speed * baseFac + Math.random() * G.speed * randFac;
+   }
+ }
+ 
+ function updateObstacles(dt) {
++  const pr = playerRect();
+   for (const o of G.obstacles) {
+     if (o.type === 'enemy') {
+       o.phase += dt * o.spd;
+       o.y = o.baseY + Math.sin(o.phase) * o.amp;
+-      o.x -= 70 * dt;  // 轻微左移
++      o.x -= 70 * dt;
+     } else if (o.type === 'runner') {
+       o.x -= o.runSpeed * dt;
+       o.runPhase += dt * 15;
+-      // 小跳跃感
+       o.hopT += dt * 3.6;
+       o.y = o.baseY - Math.max(0, Math.sin(o.hopT)) * 14;
+@@ -677,4 +882,95 @@ function updateObstacles(dt) {
+       o.warning = cyc < 0.7;
+       o.active = cyc >= 0.7 && cyc < 1.5;
++    } else if (o.type === 'ceiling') {
++      o.t += dt;
++      if (o.t >= o.interval) {
++        o.t = 0;
++        SFX.spike();
++        o.spikes.push({ x: o.x + o.w / 2, y: o.y + o.h, vy: 720 });
++      }
++      for (let i = o.spikes.length - 1; i >= 0; i--) {
++        const s = o.spikes[i];
++        s.y += s.vy * dt;
++        if (s.y > GROUND_Y - 50) { o.spikes.splice(i, 1); }
++      }
++    } else if (o.type === 'target') {
++      o.t += dt;
++      if (!o.fired && o.t > 1.4 && o.x - G.camX < 900) {
++        o.fired = true;
++        SFX.arrow();
++        o.arrows.push({ x: o.x + 500, y: o.y + o.h / 2, vx: -520, life: 3 });
++      }
++      for (let i = o.arrows.length - 1; i >= 0; i--) {
++        const a = o.arrows[i];
++        a.x += a.vx * dt;
++        a.life -= dt;
++        if (a.life <= 0 || a.x < o.x - 100) o.arrows.splice(i, 1);
++      }
++    } else if (o.type === 'boomerang') {
++      o.t += dt;
++      o.life -= dt;
++      if (!o.returning) {
++        o.x += o.vx * dt;
++        if (o.t > 1.0) { o.returning = true; SFX.boomerang(); }
++      } else {
++        const dx = (player.worldX + 30) - o.x;
++        const dy = (player.y + player.h / 2) - o.y;
++        const d = Math.hypot(dx, dy) || 1;
++        const sp = 480;
++        o.x += dx / d * sp * dt;
++        o.y += dy / d * sp * dt;
++      }
++    } else if (o.type === 'starfruit') {
++      o.t += dt;
++      for (let i = o.shards.length - 1; i >= 0; i--) {
++        const s = o.shards[i];
++        s.x += s.vx * dt;
++        s.y += s.vy * dt;
++        s.vy += 900 * dt;
++        s.life -= dt;
++        if (s.life <= 0) o.shards.splice(i, 1);
++      }
++    } else if (o.type === 'diver') {
++      if (!o.triggered && o.x - G.camX < 900) {
++        o.triggered = true;
++        o.targetX = player.worldX;
++        o.diving = true;
++      }
++      if (o.diving) {
++        const dx = o.targetX - o.x;
++        const dy = (player.y + player.h / 2) - o.y;
++        const d = Math.hypot(dx, dy) || 1;
++        const sp = 460;
++        o.x += dx / d * sp * dt;
++        o.y += dy / d * sp * dt;
++        if (o.y > GROUND_Y - 30) {
++          o.y = GROUND_Y - 30;
++          o.x -= 200 * dt;
++        }
++      } else {
++        o.x -= 140 * dt;
++      }
++    } else if (o.type === 'poisoner') {
++      o.t += dt;
++      if (o.t >= o.interval && o.x - G.camX < 900 && o.x - G.camX > 0) {
++        o.t = 0;
++        SFX.poison();
++        const dx = player.worldX - (o.x + o.w / 2);
++        const dy = (player.y + player.h / 2) - (o.y + 20);
++        const d = Math.hypot(dx, dy) || 1;
++        const sp = 280;
++        o.shots.push({
++          x: o.x + o.w / 2, y: o.y + 20,
++          vx: dx / d * sp, vy: dy / d * sp,
++          r: 12, life: 3.5,
++        });
++      }
++      for (let i = o.shots.length - 1; i >= 0; i--) {
++        const s = o.shots[i];
++        s.x += s.vx * dt;
++        s.y += s.vy * dt;
++        s.life -= dt;
++        if (s.life <= 0) o.shots.splice(i, 1);
++      }
+     }
+   }
+@@ -689,15 +985,89 @@ function checkObstacleCollisions() {
+     if (o.type === 'fire') {
+       if (o.active) {
+-        const fireRect = { x: o.x + 6, y: GROUND_Y - o.h, w: o.w - 12, h: o.h };
+-        if (rectsOverlap(pr, fireRect)) { o.hit = true; hurtPlayer(); }
++        const fr = { x: o.x + 6, y: GROUND_Y - o.h, w: o.w - 12, h: o.h };
++        if (rectsOverlap(pr, fr)) { o.hit = true; hurtPlayer(); }
++      }
++      continue;
++    }
++    if (o.type === 'ceiling') {
++      if (rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
++        o.hit = true; hurtPlayer(); continue;
++      }
++      for (const s of o.spikes) {
++        if (rectsOverlap(pr, { x: s.x - 8, y: s.y, w: 16, h: 34 })) {
++          o.hit = true; hurtPlayer(); break;
++        }
++      }
++      continue;
++    }
++    if (o.type === 'target') {
++      if (rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
++        o.hit = true; hurtPlayer(); continue;
++      }
++      for (const a of o.arrows) {
++        if (rectsOverlap(pr, { x: a.x - 22, y: a.y - 4, w: 44, h: 8 })) {
++          o.hit = true; hurtPlayer(); break;
++        }
++      }
++      continue;
++    }
++    if (o.type === 'boomerang') {
++      if (rectsOverlap(pr, { x: o.x - o.w/2, y: o.y - o.h/2, w: o.w, h: o.h })) {
++        o.hit = true; hurtPlayer(); continue;
++      }
++      continue;
++    }
++    if (o.type === 'starfruit') {
++      if (!o.exploded && rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
++        o.exploded = true;
++        SFX.explode();
++        addParticles(o.x + o.w/2, o.y + o.h/2, 24, '#ffb03d', 80, 320);
++        for (let k = 0; k < 8; k++) {
++          const ang = k * Math.PI / 4;
++          const sp = 260;
++          o.shards.push({
++            x: o.x + o.w/2, y: o.y + o.h/2,
++            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 120,
++            life: 0.9, r: 8,
++          });
++        }
++        hurtPlayer();
++        continue;
++      }
++      for (const s of o.shards) {
++        if (rectsOverlap(pr, { x: s.x - s.r, y: s.y - s.r, w: s.r*2, h: s.r*2 })) {
++          o.hit = true; hurtPlayer(); break;
++        }
++      }
++      continue;
++    }
++    if (o.type === 'diver') {
++      if (rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
++        o.hit = true; hurtPlayer(); continue;
++      }
++      continue;
++    }
++    if (o.type === 'poisoner') {
++      if (rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
++        o.hit = true; hurtPlayer(); continue;
++      }
++      let hitS = false;
++      for (const s of o.shots) {
++        if (circleRectHit({x: s.x, y: s.y, r: s.r}, pr)) {
++          o.hit = true; hurtPlayer(); hitS = true; break;
++        }
++      }
++      if (hitS) continue;
++      continue;
++    }
++    if (o.type === 'popper') {
++      if (o.h < 16) continue;
++      if (rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
++        o.hit = true; hurtPlayer();
+       }
+       continue;
+     }
+-
+-    if (o.type === 'popper' && o.h < 16) continue;
+-
+     if (rectsOverlap(pr, { x: o.x, y: o.y, w: o.w, h: o.h })) {
+-      o.hit = true;
+-      hurtPlayer();
++      o.hit = true; hurtPlayer();
+     }
+   }
+@@ -710,4 +1080,5 @@ function hurtPlayer(force) {
+   if (p.invuln > 0 && !force) return;
+   p.hp--;
++  G.hpLost++;
+   p.invuln = INVULN_TIME;
+   G.shake = 16;
+@@ -721,4 +1092,8 @@ function hurtPlayer(force) {
+     stopBossMusic();
+     playLoseJingle();
++    if (G.mode === 'endless') {
++      G.score = computeEndlessScore();
++      saveBestEndless(G.score);
++    }
+   }
+ }
+@@ -732,6 +1107,7 @@ function startBoss() {
+   G.camX = player.worldX - 220;
+   G.bullets = []; G.balls = []; G.shurikens = []; G.timers = [];
++  G.bossStartTime = G.t;
+ 
+-  const hp = Math.round(100 * diff.bossMul);
++  const hp = Math.round(BOSS_BASE_HP * diff.bossMul);
+ 
+   G.boss = {
+@@ -754,7 +1130,5 @@ function bossAttack() {
+   const mode = modes[Math.floor(Math.random() * modes.length)];
+   b.attackGlow = 0.5;
+-
+-  const bx = b.x + 30;
+-  const by = b.y + 78;
++  const bx = b.x + 30, by = b.y + 78;
+ 
+   if (mode === 'aimed') {
+@@ -818,5 +1192,4 @@ function bossAttack() {
+         const p = player;
+         const dx = p.worldX - bx, dy = (p.y + p.h/2) - by;
+-        const d = Math.hypot(dx, dy) || 1;
+         const sp = 560;
+         const ang = Math.atan2(dy, dx) + rand(-0.16, 0.16);
+@@ -841,5 +1214,4 @@ function spawnBall() {
+   G.balls.push({ x, y, r: 15, t: Math.random() * 6 });
+ }
+-
+ function collectBall(ball) {
+   G.shurikens.push({ x: ball.x, y: ball.y, rot: 0, dmg: 10 });
+@@ -859,6 +1231,14 @@ function damageBoss(dmg) {
+     b.hp = 0; b.dead = true;
+     G.state = 'win'; G.endTimer = 0; G.shake = 28;
++    G.bossTime = G.t - G.bossStartTime;
+     stopBossMusic();
+     playWinJingle();
++    const rating = rateBoss(G.bossTime, G.hpLost);
++    G.lastBoard = addToBoard({
++      time: G.bossTime,
++      hpLost: G.hpLost,
++      rating: rating.r,
++      date: Date.now(),
++    });
+     for (let i = 0; i < 6; i++) {
+       after(i * 0.1, () => {
+@@ -876,5 +1256,4 @@ function updateBossFight(dt) {
+ 
+   if (b.attackGlow > 0) b.attackGlow -= dt;
+-
+   if (b.intro > 0) {
+     b.intro -= dt;
+@@ -887,5 +1266,4 @@ function updateBossFight(dt) {
+   b.t += dt;
+   if (b.hitFlash > 0) b.hitFlash -= dt;
+-
+   b.attackTimer -= dt;
+   if (b.attackTimer <= 0) {
+@@ -894,5 +1272,4 @@ function updateBossFight(dt) {
+     b.attackTimer = (1.75 + Math.random() * 0.6) * rage;
+   }
+-
+   b.ballTimer -= dt;
+   if (b.ballTimer <= 0) {
+@@ -902,8 +1279,6 @@ function updateBossFight(dt) {
+ 
+   const pr = playerRect();
+-
+   for (let i = G.bullets.length - 1; i >= 0; i--) {
+     const bl = G.bullets[i];
+-
+     if (bl.type === 'laser_warn') {
+       bl.life -= dt;
+@@ -918,6 +1293,4 @@ function updateBossFight(dt) {
+       continue;
+     }
+-
+-    // ===== 追踪导弹（已削弱） =====
+     if (bl.type === 'missile') {
+       const dx = player.worldX - bl.x;
+@@ -928,8 +1301,8 @@ function updateBossFight(dt) {
+       while (diff > Math.PI) diff -= Math.PI * 2;
+       while (diff < -Math.PI) diff += Math.PI * 2;
+-      const maxTurn = 0.95 * dt;   // 原 2.4，大幅削弱转向
++      const maxTurn = 0.95 * dt;
+       const newAng = curAng + Math.sign(diff) * Math.min(Math.abs(diff), maxTurn);
+       const curSp = Math.hypot(bl.vx, bl.vy) || 180;
+-      const newSp = Math.min(curSp + 180 * dt, 260);   // 原 360，上限降低
++      const newSp = Math.min(curSp + 180 * dt, 260);
+       bl.vx = Math.cos(newAng) * newSp;
+       bl.vy = Math.sin(newAng) * newSp;
+@@ -941,9 +1314,7 @@ function updateBossFight(dt) {
+       }
+     }
+-
+     bl.x += bl.vx * dt;
+     bl.y += bl.vy * dt;
+     bl.life -= dt;
+-
+     if (circleRectHit(bl, pr)) {
+       hurtPlayer();
+@@ -981,4 +1352,38 @@ function updateBossFight(dt) {
+ }
+ 
++// ============================ 无尽模式 ============================
++function computeEndlessScore() {
++  return Math.floor(G.distance / 10) + Math.floor(G.t * 20);
++}
++function updateEndless(dt) {
++  G.distance = player.worldX - 220;
++  G.speed = 340 + Math.min(260, G.distance * 0.005);
++  G.camX = player.worldX - 220;
++  G.score = computeEndlessScore();
++
++  G.healTimer -= dt;
++  if (G.healTimer <= 0) {
++    G.healTimer = 16 + Math.random() * 10;
++    if (player.hp < player.maxHp) {
++      G.heals.push({
++        x: G.camX + 200 + Math.random() * 500,
++        y: GROUND_Y - 90 - Math.random() * 100,
++        r: 16, t: 0,
++      });
++    }
++  }
++  const pr = playerRect();
++  for (let i = G.heals.length - 1; i >= 0; i--) {
++    const h = G.heals[i];
++    h.t += dt;
++    if (circleRectHit(h, pr)) {
++      player.hp = Math.min(player.maxHp, player.hp + 2);
++      addParticles(h.x, h.y, 18, '#8bff9b', 60, 240);
++      SFX.heal();
++      G.heals.splice(i, 1);
++    }
++  }
++}
++
+ // ============================ 粒子 ============================
+ function updateParticles(dt) {
+@@ -996,6 +1401,14 @@ function update(dt) {
+   if (msgT > 0) msgT -= dt;
+ 
+-  if (justPressed.Escape && (G.state === 'run' || G.state === 'boss')) {
++  if (justPressed.Escape && (G.state === 'run' || G.state === 'boss' || G.state === 'endless')) {
+     paused = !paused;
++    // 同步暂停自定义音乐
++    if (customBossMusic) {
++      if (paused) {
++        try { customBossMusic.pause(); } catch(e) {}
++      } else if (G.state === 'boss') {
++        try { customBossMusic.play().catch(()=>{}); } catch(e) {}
++      }
++    }
+   }
+   if (paused) {
+@@ -1014,11 +1427,9 @@ function update(dt) {
+ 
+   if (G.state === 'menu') {
+-    if (justPressed.Space || justPressed.Enter) {
+-      G.state = 'difficulty'; G.diffSel = G.difficulty;
+-    }
+-    if (justPressed.KeyL) loadGame();
++    if (justPressed.ArrowUp || justPressed.KeyW) G.menuSel = (G.menuSel + 2) % 3;
++    if (justPressed.ArrowDown || justPressed.KeyS) G.menuSel = (G.menuSel + 1) % 3;
++    if (justPressed.Space || justPressed.Enter) activateMenu();
+     return;
+   }
+-
+   if (G.state === 'difficulty') {
+     if (justPressed.ArrowUp || justPressed.KeyW)
+@@ -1028,16 +1439,15 @@ function update(dt) {
+     if (justPressed.Space || justPressed.Enter) {
+       G.difficulty = G.diffSel;
+-      reset();
++      reset('story');
+     }
+     if (justPressed.Escape) G.state = 'menu';
+     return;
+   }
+-
+   if (G.state === 'dead' || G.state === 'win') {
+     G.endTimer += dt;
+     updateParticles(dt);
+     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 60);
+-    if (G.endTimer > 0.8 && (justPressed.Space || justPressed.Enter || justPressed.KeyR)) {
+-      G.state = 'difficulty'; G.diffSel = G.difficulty;
++    if (G.endTimer > 1.0 && (justPressed.Space || justPressed.Enter || justPressed.KeyR)) {
++      G.state = 'menu';
+     }
+     return;
+@@ -1045,5 +1455,4 @@ function update(dt) {
+ 
+   G.t += dt;
+-
+   updatePlayer(dt);
+   updateObstacles(dt);
+@@ -1053,12 +1462,16 @@ function update(dt) {
+     G.speed = 340 + Math.min(190, G.distance * 0.023);
+     G.camX = player.worldX - 220;
+-
+-    if (G.distance > 8000 && !G.bossTriggered) {
++    if (G.distance > RUN_LENGTH && !G.bossTriggered) {
+       startBoss();
+     } else {
+       spawnObstacles();
+       checkObstacleCollisions();
+-      G.obstacles = G.obstacles.filter(o => o.x + (o.w || 0) > G.camX - 320);
++      G.obstacles = G.obstacles.filter(o => o.x + (o.w || 0) > G.camX - 400);
+     }
++  } else if (G.state === 'endless') {
++    spawnObstacles();
++    checkObstacleCollisions();
++    G.obstacles = G.obstacles.filter(o => o.x + (o.w || 0) > G.camX - 400);
++    updateEndless(dt);
+   } else if (G.state === 'boss') {
+     updateBossFight(dt);
+@@ -1069,4 +1482,11 @@ function update(dt) {
+ }
+ 
++function activateMenu() {
++  ensureAudio();
++  if (G.menuSel === 0) { G.state = 'difficulty'; G.diffSel = G.difficulty; }
++  else if (G.menuSel === 1) { reset('endless'); }
++  else if (G.menuSel === 2) { loadGame(); }
++}
++
+ // ============================ 渲染：背景 ============================
+ function drawMountains(parallax, color, baseY, maxH) {
+@@ -1086,5 +1506,4 @@ function drawMountains(parallax, color, baseY, maxH) {
+   }
+ }
+-
+ function drawBuildings() {
+   const off = G.camX * 0.55;
+@@ -1108,5 +1527,4 @@ function drawBuildings() {
+   }
+ }
+-
+ function drawBackground() {
+   const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+@@ -1137,5 +1555,4 @@ function drawBackground() {
+   drawBuildings();
+ }
+-
+ function drawGround() {
+   ctx.fillStyle = '#191233';
+@@ -1153,5 +1570,4 @@ function drawGround() {
+     ctx.fillStyle = '#ff6b3d';
+     ctx.fillRect(Math.round(x), GROUND_Y, Math.ceil(o.w), 3);
+-    // 深度条纹
+     ctx.fillStyle = '#100830';
+     for (let i = 20; i < o.w - 20; i += 40) {
+@@ -1177,6 +1593,5 @@ function drawObstacles() {
+   for (const o of G.obstacles) {
+     const x = o.x - G.camX;
+-    if (x > W + 160 || x + o.w < -160) continue;
+-
++    if (x > W + 200 || x + o.w < -200) continue;
+     if (o.type === 'pit') continue;
+ 
+@@ -1211,7 +1626,5 @@ function drawObstacles() {
+       ctx.fillRect(Math.round(x), Math.round(o.y + o.h - 10), o.w, 10);
+       ctx.fillStyle = '#c4a8ff';
+-      for (let i = 0; i < 4; i++) {
+-        ctx.fillRect(Math.round(x + 8 + i * 16), Math.round(o.y + o.h - 6), 8, 6);
+-      }
++      for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(x + 8 + i * 16), Math.round(o.y + o.h - 6), 8, 6);
+       ctx.fillStyle = '#1a1330';
+       ctx.fillRect(Math.round(x + o.w/2 - 5), 0, 10, Math.round(o.y));
+@@ -1225,10 +1638,8 @@ function drawObstacles() {
+       ctx.fillRect(Math.round(x + 4), Math.round(o.y + o.h - 3), o.w - 8, 3);
+       ctx.fillStyle = '#2a1f4a';
+-      for (let i = 0; i < Math.floor(o.w / 20); i++) {
++      for (let i = 0; i < Math.floor(o.w / 20); i++)
+         ctx.fillRect(Math.round(x + i * 20 + 4), Math.round(o.y + o.h), 12, 6);
+-      }
+ 
+     } else if (o.type === 'enemy') {
+-      // 飞行蝙蝠
+       const ex = x + o.w/2;
+       const ey = o.y + o.h/2;
+@@ -1238,17 +1649,11 @@ function drawObstacles() {
+       ctx.fillRect(Math.round(ex - 26), Math.round(ey - 26), 52, 52);
+       ctx.globalAlpha = 1;
+-      // 翅膀
+       ctx.fillStyle = '#3d0a18';
+       ctx.beginPath();
+-      ctx.moveTo(ex - 18, ey - 6);
+-      ctx.lineTo(ex - 34, ey - 20 + flap);
+-      ctx.lineTo(ex - 28, ey + 4);
++      ctx.moveTo(ex - 18, ey - 6); ctx.lineTo(ex - 34, ey - 20 + flap); ctx.lineTo(ex - 28, ey + 4);
+       ctx.closePath(); ctx.fill();
+       ctx.beginPath();
+-      ctx.moveTo(ex + 18, ey - 6);
+-      ctx.lineTo(ex + 34, ey - 20 + flap);
+-      ctx.lineTo(ex + 28, ey + 4);
++      ctx.moveTo(ex + 18, ey - 6); ctx.lineTo(ex + 34, ey - 20 + flap); ctx.lineTo(ex + 28, ey + 4);
+       ctx.closePath(); ctx.fill();
+-      // 身体
+       ctx.fillStyle = '#2a0a14';
+       ctx.fillRect(Math.round(ex - 18), Math.round(ey - 16), 36, 32);
+@@ -1257,5 +1662,4 @@ function drawObstacles() {
+       ctx.fillStyle = '#8c2540';
+       ctx.fillRect(Math.round(ex - 12), Math.round(ey - 10), 24, 8);
+-      // 眼
+       const blink = Math.floor(G.t * 4 + o.phase) % 4 === 0;
+       if (!blink) {
+@@ -1269,5 +1673,4 @@ function drawObstacles() {
+ 
+     } else if (o.type === 'runner') {
+-      // 地面奔跑恶魔
+       const ex = x + o.w/2;
+       const ey = o.y + o.h/2;
+@@ -1277,5 +1680,4 @@ function drawObstacles() {
+       ctx.fillRect(Math.round(ex - 26), Math.round(ey - 26), 52, 52);
+       ctx.globalAlpha = 1;
+-      // 腿
+       ctx.fillStyle = '#1a0512';
+       if (legAnim) {
+@@ -1286,5 +1688,4 @@ function drawObstacles() {
+         ctx.fillRect(Math.round(ex + 6), Math.round(ey + 12), 10, 14);
+       }
+-      // 身体
+       ctx.fillStyle = '#2a0512';
+       ctx.fillRect(Math.round(ex - 16), Math.round(ey - 10), 32, 24);
+@@ -1293,17 +1694,11 @@ function drawObstacles() {
+       ctx.fillStyle = '#8c1028';
+       ctx.fillRect(Math.round(ex - 10), Math.round(ey - 4), 20, 6);
+-      // 角
+       ctx.fillStyle = '#ff8b3d';
+       ctx.beginPath();
+-      ctx.moveTo(ex - 10, ey - 10);
+-      ctx.lineTo(ex - 14, ey - 22);
+-      ctx.lineTo(ex - 6, ey - 10);
++      ctx.moveTo(ex - 10, ey - 10); ctx.lineTo(ex - 14, ey - 22); ctx.lineTo(ex - 6, ey - 10);
+       ctx.closePath(); ctx.fill();
+       ctx.beginPath();
+-      ctx.moveTo(ex + 10, ey - 10);
+-      ctx.lineTo(ex + 14, ey - 22);
+-      ctx.lineTo(ex + 6, ey - 10);
++      ctx.moveTo(ex + 10, ey - 10); ctx.lineTo(ex + 14, ey - 22); ctx.lineTo(ex + 6, ey - 10);
+       ctx.closePath(); ctx.fill();
+-      // 眼
+       ctx.fillStyle = '#ffdd33';
+       ctx.fillRect(Math.round(ex - 10), Math.round(ey - 4), 7, 5);
+@@ -1314,13 +1709,8 @@ function drawObstacles() {
+ 
+     } else if (o.type === 'popper') {
+-      // 潜伏地刺怪
+       const ex = x + o.w/2;
+       if (o.h <= 0) {
+-        // 地下隐藏：小土堆
+         ctx.fillStyle = '#2a1f4a';
+-        ctx.beginPath();
+-        ctx.ellipse(ex, GROUND_Y + 3, 24, 6, 0, 0, Math.PI * 2);
+-        ctx.fill();
+-        // 触发前的微光
++        ctx.beginPath(); ctx.ellipse(ex, GROUND_Y + 3, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
+         if (!o.triggered && o.x - G.camX < 800) {
+           const pulse = 0.4 + Math.sin(G.t * 12) * 0.4;
+@@ -1332,34 +1722,22 @@ function drawObstacles() {
+         continue;
+       }
+-      // 冒出地刺
+       const hh = o.h;
+-      // 主体
+       ctx.fillStyle = '#1a0512';
+       ctx.fillRect(Math.round(ex - 20), Math.round(GROUND_Y - hh), 40, hh);
+       ctx.fillStyle = '#3d0a18';
+       ctx.fillRect(Math.round(ex - 16), Math.round(GROUND_Y - hh + 4), 32, hh - 4);
+-      // 尖牙纹理
+       ctx.fillStyle = '#ff3355';
+-      for (let i = 0; i < 3; i++) {
++      for (let i = 0; i < 3; i++)
+         ctx.fillRect(Math.round(ex - 12 + i * 10), Math.round(GROUND_Y - hh + 8), 6, hh - 14);
+-      }
+-      // 顶部尖刺
+       ctx.fillStyle = '#a8b3d6';
+       ctx.beginPath();
+-      ctx.moveTo(ex - 20, GROUND_Y - hh);
+-      ctx.lineTo(ex - 14, GROUND_Y - hh - 16);
+-      ctx.lineTo(ex - 8, GROUND_Y - hh);
++      ctx.moveTo(ex - 20, GROUND_Y - hh); ctx.lineTo(ex - 14, GROUND_Y - hh - 16); ctx.lineTo(ex - 8, GROUND_Y - hh);
+       ctx.closePath(); ctx.fill();
+       ctx.beginPath();
+-      ctx.moveTo(ex - 4, GROUND_Y - hh);
+-      ctx.lineTo(ex + 2, GROUND_Y - hh - 20);
+-      ctx.lineTo(ex + 8, GROUND_Y - hh);
++      ctx.moveTo(ex - 4, GROUND_Y - hh); ctx.lineTo(ex + 2, GROUND_Y - hh - 20); ctx.lineTo(ex + 8, GROUND_Y - hh);
+       ctx.closePath(); ctx.fill();
+       ctx.beginPath();
+-      ctx.moveTo(ex + 10, GROUND_Y - hh);
+-      ctx.lineTo(ex + 16, GROUND_Y - hh - 16);
+-      ctx.lineTo(ex + 22, GROUND_Y - hh);
++      ctx.moveTo(ex + 10, GROUND_Y - hh); ctx.lineTo(ex + 16, GROUND_Y - hh - 16); ctx.lineTo(ex + 22, GROUND_Y - hh);
+       ctx.closePath(); ctx.fill();
+-      // 眼睛
+       ctx.fillStyle = '#ffe066';
+       ctx.fillRect(Math.round(ex - 10), Math.round(GROUND_Y - hh + 16), 6, 6);
+@@ -1375,5 +1753,4 @@ function drawObstacles() {
+       ctx.fillStyle = '#6b56a8';
+       ctx.fillRect(Math.round(fx + 10), GROUND_Y - 12, o.w - 20, 5);
+-
+       if (o.warning) {
+         const pulse = 0.5 + Math.sin(G.t * 18) * 0.5;
+@@ -1386,9 +1763,7 @@ function drawObstacles() {
+         ctx.fillStyle = '#ff6b3d';
+         ctx.font = 'bold 22px "Courier New",monospace';
+-        ctx.textAlign = 'center';
+-        ctx.textBaseline = 'middle';
++        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+         ctx.fillText('!', fx + o.w/2, GROUND_Y - 40);
+       }
+-
+       if (o.active) {
+         for (let i = 0; i < o.h; i += 10) {
+@@ -1404,4 +1779,161 @@ function drawObstacles() {
+         ctx.globalAlpha = 1;
+       }
++
++    } else if (o.type === 'ceiling') {
++      ctx.fillStyle = '#2c2246';
++      ctx.fillRect(Math.round(x), Math.round(o.y), o.w, o.h);
++      ctx.fillStyle = '#453565';
++      ctx.fillRect(Math.round(x + 4), Math.round(o.y + 4), o.w - 8, o.h - 8);
++      ctx.fillStyle = '#ff6b3d';
++      ctx.fillRect(Math.round(x + 8), Math.round(o.y + o.h - 8), o.w - 16, 4);
++      ctx.fillStyle = '#1a1330';
++      ctx.fillRect(Math.round(x + o.w/2 - 5), 0, 10, Math.round(o.y));
++      for (const s of o.spikes) {
++        ctx.fillStyle = '#a8b3d6';
++        ctx.beginPath();
++        ctx.moveTo(s.x - 8, s.y);
++        ctx.lineTo(s.x, s.y + 34);
++        ctx.lineTo(s.x + 8, s.y);
++        ctx.closePath(); ctx.fill();
++        ctx.fillStyle = '#c8d8ff';
++        ctx.beginPath();
++        ctx.moveTo(s.x - 3, s.y);
++        ctx.lineTo(s.x, s.y + 26);
++        ctx.lineTo(s.x + 3, s.y);
++        ctx.closePath(); ctx.fill();
++      }
++
++    } else if (o.type === 'target') {
++      const cx = x + o.w / 2;
++      ctx.fillStyle = '#3a2d55';
++      ctx.fillRect(Math.round(x + 6), Math.round(GROUND_Y - 30), o.w - 12, 30);
++      ctx.fillStyle = '#5a4585';
++      ctx.fillRect(Math.round(x + 8), Math.round(GROUND_Y - 28), o.w - 16, 26);
++      const rad = 22;
++      const tcx = cx, tcy = o.y + 26;
++      ctx.fillStyle = '#8b6fe0';
++      ctx.beginPath(); ctx.arc(tcx, tcy, rad, 0, Math.PI*2); ctx.fill();
++      ctx.fillStyle = '#c4b5ff';
++      ctx.beginPath(); ctx.arc(tcx, tcy, rad * 0.7, 0, Math.PI*2); ctx.fill();
++      ctx.fillStyle = '#ff3355';
++      ctx.beginPath(); ctx.arc(tcx, tcy, rad * 0.4, 0, Math.PI*2); ctx.fill();
++      ctx.fillStyle = '#ffe066';
++      ctx.beginPath(); ctx.arc(tcx, tcy, rad * 0.15, 0, Math.PI*2); ctx.fill();
++      for (const a of o.arrows) {
++        const ax = a.x - G.camX;
++        ctx.fillStyle = '#8b5a2b';
++        ctx.fillRect(Math.round(ax - 22), Math.round(a.y - 2), 30, 4);
++        ctx.fillStyle = '#c9a227';
++        ctx.beginPath();
++        ctx.moveTo(ax + 8, a.y - 6);
++        ctx.lineTo(ax + 22, a.y);
++        ctx.lineTo(ax + 8, a.y + 6);
++        ctx.closePath(); ctx.fill();
++        ctx.fillStyle = '#a8e6ff';
++        ctx.fillRect(Math.round(ax - 26), Math.round(a.y - 6), 4, 4);
++        ctx.fillRect(Math.round(ax - 26), Math.round(a.y + 2), 4, 4);
++      }
++
++    } else if (o.type === 'boomerang') {
++      const cx = x, cy = o.y;
++      const rot = G.t * 12;
++      ctx.save();
++      ctx.translate(cx, cy);
++      ctx.rotate(rot);
++      ctx.fillStyle = 'rgba(255,180,80,0.35)';
++      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
++      ctx.fillStyle = '#ffb03d';
++      ctx.beginPath();
++      ctx.moveTo(-18, -6); ctx.lineTo(0, -18); ctx.lineTo(18, -6);
++      ctx.lineTo(12, 0); ctx.lineTo(18, 6); ctx.lineTo(0, 18);
++      ctx.lineTo(-18, 6); ctx.lineTo(-12, 0);
++      ctx.closePath(); ctx.fill();
++      ctx.fillStyle = '#fff2a8';
++      ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
++      ctx.restore();
++
++    } else if (o.type === 'starfruit') {
++      const cx = x + o.w / 2;
++      const cy = o.y + o.h / 2;
++      if (!o.exploded) {
++        const rot = G.t * 3;
++        ctx.save();
++        ctx.translate(cx, cy);
++        ctx.rotate(rot);
++        ctx.fillStyle = '#ffe066';
++        for (let i = 0; i < 5; i++) {
++          ctx.rotate(Math.PI * 2 / 5);
++          ctx.beginPath();
++          ctx.moveTo(0, 0);
++          ctx.lineTo(-8, -22);
++          ctx.lineTo(8, -22);
++          ctx.closePath();
++          ctx.fill();
++        }
++        ctx.fillStyle = '#ffb03d';
++        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
++        ctx.fillStyle = '#fff2a8';
++        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
++        ctx.restore();
++      }
++      for (const s of o.shards) {
++        const sx = s.x - G.camX;
++        ctx.globalAlpha = clamp(s.life / 0.9, 0, 1);
++        ctx.fillStyle = '#ffe066';
++        ctx.beginPath(); ctx.arc(sx, s.y, s.r, 0, Math.PI * 2); ctx.fill();
++        ctx.fillStyle = '#fff2a8';
++        ctx.beginPath(); ctx.arc(sx, s.y, s.r * 0.5, 0, Math.PI * 2); ctx.fill();
++      }
++      ctx.globalAlpha = 1;
++
++    } else if (o.type === 'diver') {
++      const cx = x + o.w / 2;
++      const cy = o.y + o.h / 2;
++      ctx.globalAlpha = 0.3;
++      ctx.fillStyle = '#ff2d55';
++      ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.fill();
++      ctx.globalAlpha = 1;
++      ctx.fillStyle = '#2a0512';
++      ctx.beginPath();
++      ctx.moveTo(cx, cy - 20); ctx.lineTo(cx + 20, cy + 10); ctx.lineTo(cx + 8, cy + 18);
++      ctx.lineTo(cx, cy + 12); ctx.lineTo(cx - 8, cy + 18); ctx.lineTo(cx - 20, cy + 10);
++      ctx.closePath(); ctx.fill();
++      ctx.fillStyle = '#6b0a20';
++      ctx.beginPath();
++      ctx.moveTo(cx, cy - 14); ctx.lineTo(cx + 14, cy + 8); ctx.lineTo(cx, cy + 8); ctx.lineTo(cx - 14, cy + 8);
++      ctx.closePath(); ctx.fill();
++      ctx.fillStyle = '#ffdd33';
++      ctx.fillRect(Math.round(cx - 8), Math.round(cy - 4), 6, 4);
++      ctx.fillRect(Math.round(cx + 2), Math.round(cy - 4), 6, 4);
++      ctx.fillStyle = '#ff2d2d';
++      ctx.fillRect(Math.round(cx - 6), Math.round(cy - 3), 3, 2);
++      ctx.fillRect(Math.round(cx + 4), Math.round(cy - 3), 3, 2);
++
++    } else if (o.type === 'poisoner') {
++      const cx = x + o.w / 2;
++      const cy = o.y + o.h / 2;
++      ctx.fillStyle = '#1a3d18';
++      ctx.fillRect(Math.round(x), Math.round(o.y), o.w, o.h);
++      ctx.fillStyle = '#2e6b28';
++      ctx.fillRect(Math.round(x + 4), Math.round(o.y + 4), o.w - 8, o.h - 8);
++      ctx.fillStyle = '#6bffb8';
++      ctx.fillRect(Math.round(x + 8), Math.round(o.y + 8), o.w - 16, 6);
++      ctx.fillStyle = '#c8ff6b';
++      ctx.fillRect(Math.round(cx - 10), Math.round(cy - 6), 8, 6);
++      ctx.fillRect(Math.round(cx + 2), Math.round(cy - 6), 8, 6);
++      ctx.fillStyle = '#ff2d2d';
++      ctx.fillRect(Math.round(cx - 8), Math.round(cy - 4), 3, 3);
++      ctx.fillRect(Math.round(cx + 4), Math.round(cy - 4), 3, 3);
++      for (const s of o.shots) {
++        const sx = s.x - G.camX;
++        ctx.globalAlpha = 0.35;
++        ctx.fillStyle = '#6bffb8';
++        ctx.beginPath(); ctx.arc(sx, s.y, s.r * 2, 0, Math.PI * 2); ctx.fill();
++        ctx.globalAlpha = 1;
++        ctx.fillStyle = '#2e6b28';
++        ctx.beginPath(); ctx.arc(sx, s.y, s.r, 0, Math.PI * 2); ctx.fill();
++        ctx.fillStyle = '#6bffb8';
++        ctx.beginPath(); ctx.arc(sx - 2, s.y - 2, s.r * 0.5, 0, Math.PI * 2); ctx.fill();
++      }
+     }
+   }
+@@ -1546,5 +2078,5 @@ function drawBoss() {
+ }
+ 
+-// ============================ 渲染：拾取物（飞镖） ============================
++// ============================ 渲染：拾取物 ============================
+ function drawBalls() {
+   for (const ball of G.balls) {
+@@ -1552,6 +2084,4 @@ function drawBalls() {
+     const y = ball.y + Math.sin(ball.t * 3) * 6;
+     const rot = ball.t * 4.2;
+-
+-    // 光晕
+     ctx.globalAlpha = 0.28;
+     ctx.fillStyle = '#3ba7ff';
+@@ -1561,6 +2091,4 @@ function drawBalls() {
+     ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI*2); ctx.fill();
+     ctx.globalAlpha = 1;
+-
+-    // 四角手里剑
+     ctx.save();
+     ctx.translate(x, y);
+@@ -1570,13 +2098,9 @@ function drawBalls() {
+       ctx.fillStyle = '#a8e6ff';
+       ctx.beginPath();
+-      ctx.moveTo(-4, -3);
+-      ctx.lineTo(15, 0);
+-      ctx.lineTo(-4, 3);
+-      ctx.closePath();
+-      ctx.fill();
++      ctx.moveTo(-4, -3); ctx.lineTo(15, 0); ctx.lineTo(-4, 3);
++      ctx.closePath(); ctx.fill();
+       ctx.fillStyle = '#7fd4ff';
+       ctx.fillRect(-3, -1, 8, 2);
+     }
+-    // 中心圆环
+     ctx.fillStyle = '#ffffff';
+     ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI*2); ctx.fill();
+@@ -1586,9 +2110,28 @@ function drawBalls() {
+   }
+ }
+-
++function drawHeals() {
++  for (const h of G.heals) {
++    const x = h.x - G.camX;
++    const y = h.y + Math.sin(h.t * 3) * 6;
++    const pulse = 1 + Math.sin(h.t * 8) * 0.15;
++    const r = h.r * pulse;
++    ctx.globalAlpha = 0.3;
++    ctx.fillStyle = '#8bff9b';
++    ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI*2); ctx.fill();
++    ctx.globalAlpha = 0.5;
++    ctx.fillStyle = '#c8ff9b';
++    ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, Math.PI*2); ctx.fill();
++    ctx.globalAlpha = 1;
++    ctx.fillStyle = '#8bff9b';
++    ctx.fillRect(Math.round(x - r), Math.round(y - r * 0.3), r * 2, r * 0.6);
++    ctx.fillRect(Math.round(x - r * 0.3), Math.round(y - r), r * 0.6, r * 2);
++    ctx.fillStyle = '#ffffff';
++    ctx.fillRect(Math.round(x - r * 0.55), Math.round(y - r * 0.15), r * 1.1, r * 0.3);
++    ctx.fillRect(Math.round(x - r * 0.15), Math.round(y - r * 0.55), r * 0.3, r * 1.1);
++  }
++}
+ function drawBullets() {
+   for (const b of G.bullets) {
+     const x = b.x - G.camX;
+-
+     if (b.type === 'laser_warn') {
+       const pulse = 0.3 + Math.sin(G.t * 26) * 0.25;
+@@ -1606,5 +2149,4 @@ function drawBullets() {
+       continue;
+     }
+-
+     if (b.type === 'laser_beam') {
+       const a = Math.max(0, b.life / b.maxLife);
+@@ -1619,5 +2161,4 @@ function drawBullets() {
+       continue;
+     }
+-
+     if (b.type === 'sword') {
+       ctx.save();
+@@ -1635,5 +2176,4 @@ function drawBullets() {
+       continue;
+     }
+-
+     if (b.type === 'missile') {
+       ctx.globalAlpha = 0.3;
+@@ -1659,6 +2199,4 @@ function drawBullets() {
+       continue;
+     }
+-
+-    // 普通弹幕球
+     ctx.globalAlpha = 0.25;
+     ctx.fillStyle = b.color;
+@@ -1671,5 +2209,4 @@ function drawBullets() {
+   }
+ }
+-
+ function drawShurikens() {
+   for (const s of G.shurikens) {
+@@ -1686,9 +2223,7 @@ function drawShurikens() {
+   }
+ }
+-
+ function drawPlayer() {
+   const p = player;
+   const sx = p.worldX - G.camX;
+-
+   if (p.invuln > 0 && !cheatMode && Math.floor(p.invuln * 26) % 2 === 0) return;
+ 
+@@ -1697,5 +2232,4 @@ function drawPlayer() {
+     ctx.beginPath(); ctx.ellipse(sx, GROUND_Y - 2, 18, 6, 0, 0, Math.PI*2); ctx.fill();
+   }
+-
+   if (cheatMode) {
+     const a = 0.45 + Math.sin(G.t * 8) * 0.3;
+@@ -1704,5 +2238,4 @@ function drawPlayer() {
+     ctx.strokeRect(Math.round(sx - 26), Math.round(p.y + p.h - 68), 52, 68);
+   }
+-
+   if (p.sliding) {
+     ctx.save();
+@@ -1713,13 +2246,10 @@ function drawPlayer() {
+     return;
+   }
+-
+   let sprite;
+   if (!p.onGround) sprite = SPR.jump;
+   else sprite = (Math.floor(p.animTime * 14) % 2 === 0) ? SPR.runA : SPR.runB;
+-
+   const dx = Math.round(sx - sprite.width/2);
+   const dy = Math.round(p.y + p.h - sprite.height);
+   ctx.drawImage(sprite, dx, dy);
+-
+   if (!p.onGround && p.vy > 200 && p.diving) {
+     ctx.globalAlpha = 0.25;
+@@ -1728,5 +2258,4 @@ function drawPlayer() {
+   }
+ }
+-
+ function drawParticles() {
+   for (const p of G.particles) {
+@@ -1743,5 +2272,4 @@ function drawParticles() {
+ function drawUI() {
+   const diff = DIFFS[G.difficulty];
+-
+   const barW = 220, barH = 26, bx = 24, by = 22;
+   ctx.fillStyle = 'rgba(0,0,0,0.55)';
+@@ -1752,5 +2280,5 @@ function drawUI() {
+   const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
+   grad.addColorStop(0, '#ff2d55');
+-  grad.addColorStop(1, diff.color);
++  grad.addColorStop(1, G.mode === 'endless' ? '#8bff9b' : diff.color);
+   ctx.fillStyle = grad;
+   ctx.fillRect(bx, by, barW * ratio, barH);
+@@ -1758,19 +2286,14 @@ function drawUI() {
+   ctx.lineWidth = 2;
+   ctx.strokeRect(bx, by, barW, barH);
+-
+   ctx.fillStyle = '#ffffff';
+   ctx.font = 'bold 15px "Courier New",monospace';
+-  ctx.textAlign = 'left';
+-  ctx.textBaseline = 'middle';
++  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+   ctx.fillText('HP  ' + player.hp + ' / ' + player.maxHp, bx + 10, by + barH/2 + 1);
+-
+-  ctx.fillStyle = diff.color;
++  ctx.fillStyle = G.mode === 'endless' ? '#8bff9b' : diff.color;
+   ctx.font = 'bold 13px "Courier New",monospace';
+-  ctx.fillText('难度：' + diff.name, bx, by + barH + 16);
+-
+-  // 音效状态
++  ctx.fillText(G.mode === 'endless' ? '无尽模式' : ('难度：' + diff.name), bx, by + barH + 16);
+   ctx.fillStyle = muted ? '#5a4f8a' : '#7fd4ff';
+   ctx.font = 'bold 12px "Courier New",monospace';
+-  ctx.fillText(muted ? '🔇 M 键开启音效' : '🔊 M 键静音', bx, by + barH + 36);
++  ctx.fillText(muted ? '🔇 M 键开启' : '🔊 M 键静音', bx, by + barH + 36);
+ 
+   if (cheatMode) {
+@@ -1778,21 +2301,35 @@ function drawUI() {
+     ctx.font = 'bold 14px "Courier New",monospace';
+     ctx.textAlign = 'right';
+-    ctx.fillText('★ CHEAT ON', W - 24, 98);
++    ctx.fillText('★ CHEAT ON', W - 24, 130);
+   }
+ 
+   if (G.state === 'run') {
+     ctx.fillStyle = 'rgba(0,0,0,0.4)';
+-    ctx.fillRect(W - 190, 20, 166, 34);
++    ctx.fillRect(W - 200, 20, 176, 34);
+     ctx.fillStyle = '#c4b5ff';
+     ctx.font = 'bold 20px "Courier New",monospace';
+-    ctx.textAlign = 'right';
+-    ctx.textBaseline = 'middle';
++    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+     ctx.fillText(Math.floor(G.distance/10) + ' m', W - 38, 38);
+-
+-    const prog = clamp(G.distance / 8000, 0, 1);
++    const prog = clamp(G.distance / RUN_LENGTH, 0, 1);
+     ctx.fillStyle = '#1a1330';
+-    ctx.fillRect(W - 190, 60, 166, 8);
++    ctx.fillRect(W - 200, 60, 176, 8);
+     ctx.fillStyle = '#8b6fe0';
+-    ctx.fillRect(W - 190, 60, 166 * prog, 8);
++    ctx.fillRect(W - 200, 60, 176 * prog, 8);
++  }
++
++  if (G.state === 'endless') {
++    ctx.textAlign = 'right';
++    ctx.fillStyle = 'rgba(0,0,0,0.4)';
++    ctx.fillRect(W - 240, 20, 216, 82);
++    ctx.fillStyle = '#8bff9b';
++    ctx.font = 'bold 26px "Courier New",monospace';
++    ctx.textBaseline = 'middle';
++    ctx.fillText('分数 ' + G.score, W - 36, 44);
++    ctx.fillStyle = '#c4b5ff';
++    ctx.font = 'bold 15px "Courier New",monospace';
++    ctx.fillText('时间 ' + G.t.toFixed(1) + 's', W - 36, 70);
++    ctx.fillStyle = '#8b7fd4';
++    ctx.font = 'bold 12px "Courier New",monospace';
++    ctx.fillText('最高 ' + getBestEndless(), W - 36, 90);
+   }
+ 
+@@ -1817,6 +2354,5 @@ function drawUI() {
+     ctx.fillStyle = '#ffd9e4';
+     ctx.font = 'bold 15px "Courier New",monospace';
+-    ctx.textAlign = 'center';
+-    ctx.textBaseline = 'middle';
++    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+     ctx.fillText('影 · 武 士 将 军   ' + Math.ceil(G.boss.hp) + ' / ' + G.boss.maxHp,
+                  W/2, bby + 12);
+@@ -1826,6 +2362,5 @@ function drawUI() {
+     ctx.fillStyle = 'rgba(180,220,255,0.55)';
+     ctx.font = 'bold 15px "Courier New",monospace';
+-    ctx.textAlign = 'center';
+-    ctx.textBaseline = 'middle';
++    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+     ctx.fillText('← → 移动   空格 三段跳   ↓ 滑铲/空中速降   拾取飞镖自动攻击', W/2, H - 28);
+   }
+@@ -1838,6 +2373,5 @@ function drawUI() {
+     ctx.fillStyle = '#ff2d55';
+     ctx.font = 'bold 56px "Courier New",monospace';
+-    ctx.textAlign = 'center';
+-    ctx.textBaseline = 'middle';
++    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+     ctx.fillText(G.banner, W/2, 258);
+     ctx.globalAlpha = 1;
+@@ -1851,6 +2385,5 @@ function drawUI() {
+     ctx.fillStyle = '#ffd166';
+     ctx.font = 'bold 18px "Courier New",monospace';
+-    ctx.textAlign = 'center';
+-    ctx.textBaseline = 'middle';
++    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+     ctx.fillText(msg, W/2, H - 77);
+     ctx.globalAlpha = 1;
+@@ -1858,15 +2391,12 @@ function drawUI() {
+ }
+ 
+-// ============================ 渲染：暂停 / 覆盖层 ============================
++// ============================ 暂停 / 覆盖层 ============================
+ function drawPause() {
+   ctx.fillStyle = 'rgba(5,3,13,0.88)';
+   ctx.fillRect(0, 0, W, H);
+-  ctx.textAlign = 'center';
+-  ctx.textBaseline = 'middle';
+-
++  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+   ctx.fillStyle = '#ffd166';
+   ctx.font = 'bold 58px "Courier New",monospace';
+   ctx.fillText('暂  停', W/2, 130);
+-
+   ctx.font = 'bold 22px "Courier New",monospace';
+   ctx.fillStyle = '#c4b5ff';
+@@ -1875,84 +2405,161 @@ function drawPause() {
+   ctx.fillText('L     读取进度', W/2, 304);
+   ctx.fillText('M     静音切换', W/2, 346);
+-
+   ctx.font = 'bold 16px "Courier New",monospace';
+   ctx.fillStyle = cheatMode ? '#ffd166' : '#6b5fa8';
+   ctx.fillText(cheatMode ? '★ 作弊模式：开启（无敌）' : '作弊模式：关闭', W/2, 408);
+-
+   ctx.fillStyle = '#5a4f8a';
+   ctx.font = '14px "Courier New",monospace';
+-  ctx.fillText('键盘连续输入 cheat 可切换作弊模式', W/2, 458);
++  ctx.fillText('左上角可加载本地 BOSS 音乐', W/2, 458);
+ }
+ 
+-function drawOverlay(title, subtitle, color) {
+-  ctx.fillStyle = 'rgba(5,3,13,0.8)';
++function drawDeadOverlay() {
++  ctx.fillStyle = 'rgba(5,3,13,0.82)';
+   ctx.fillRect(0, 0, W, H);
+-  ctx.textAlign = 'center';
+-  ctx.textBaseline = 'middle';
+-  ctx.fillStyle = color;
+-  ctx.font = 'bold 62px "Courier New",monospace';
+-  ctx.fillText(title, W/2, 220);
++  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
++
++  if (G.mode === 'endless') {
++    const rating = rateEndless(G.score);
++    const best = getBestEndless();
++    const isNewBest = G.score >= best;
++    ctx.fillStyle = '#ff2d55';
++    ctx.font = 'bold 56px "Courier New",monospace';
++    ctx.fillText('无 尽 结 束', W/2, 100);
++    ctx.fillStyle = '#c4b5ff';
++    ctx.font = 'bold 26px "Courier New",monospace';
++    ctx.fillText('分数  ' + G.score, W/2, 170);
++    ctx.fillStyle = '#8b7fd4';
++    ctx.font = 'bold 18px "Courier New",monospace';
++    ctx.fillText('存活时间  ' + G.t.toFixed(1) + ' 秒    最高分  ' + best, W/2, 210);
++    ctx.fillStyle = rating.color;
++    ctx.font = 'bold 88px "Courier New",monospace';
++    ctx.fillText(rating.r, W/2, 300);
++    if (isNewBest) {
++      const blink = Math.floor(G.t * 3) % 2 === 0;
++      if (blink) {
++        ctx.fillStyle = '#ffd166';
++        ctx.font = 'bold 22px "Courier New",monospace';
++        ctx.fillText('★ 新纪录！', W/2, 372);
++      }
++    }
++    ctx.fillStyle = '#8b7fd4';
++    ctx.font = 'bold 16px "Courier New",monospace';
++    ctx.fillText(isTouchDevice ? '轻触屏幕返回主菜单' : '按 空格 / 回车 返回主菜单', W/2, 480);
++  } else {
++    ctx.fillStyle = '#ff2d55';
++    ctx.font = 'bold 58px "Courier New",monospace';
++    ctx.fillText('任 务 失 败', W/2, 220);
++    ctx.fillStyle = '#c4b5ff';
++    ctx.font = 'bold 20px "Courier New",monospace';
++    ctx.fillText('忍者倒下了……', W/2, 300);
++    ctx.fillStyle = '#8b7fd4';
++    ctx.font = '16px "Courier New",monospace';
++    ctx.fillText(isTouchDevice ? '轻触屏幕返回主菜单' : '按 空格 / 回车 返回主菜单', W/2, 380);
++  }
++}
++
++function drawWinOverlay() {
++  ctx.fillStyle = 'rgba(5,3,13,0.82)';
++  ctx.fillRect(0, 0, W, H);
++  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
++
++  const rating = rateBoss(G.bossTime, G.hpLost);
++  const board = G.lastBoard || getBoard();
++  const myTime = G.bossTime;
++
++  ctx.fillStyle = '#ffd166';
++  ctx.font = 'bold 50px "Courier New",monospace';
++  ctx.fillText('任 务 完 成', W/2, 62);
+   ctx.fillStyle = '#c4b5ff';
+-  ctx.font = 'bold 20px "Courier New",monospace';
+-  ctx.fillText(subtitle, W/2, 300);
++  ctx.font = 'bold 22px "Courier New",monospace';
++  ctx.fillText('击杀时间 ' + myTime.toFixed(2) + 's   受伤 ' + G.hpLost + ' 次', W/2, 116);
++  ctx.fillStyle = rating.color;
++  ctx.font = 'bold 76px "Courier New",monospace';
++  ctx.fillText(rating.r, W/2, 190);
++
++  ctx.fillStyle = '#8b7fd4';
++  ctx.font = 'bold 15px "Courier New",monospace';
++  ctx.fillText('— 快 速 击 杀 榜 —', W/2, 246);
++
++  ctx.font = 'bold 16px "Courier New",monospace';
++  if (board.length === 0) {
++    ctx.fillStyle = '#5a4f8a';
++    ctx.fillText('(暂无记录)', W/2, 280);
++  } else {
++    board.forEach((rec, i) => {
++      const y = 280 + i * 26;
++      const isMine = Math.abs(rec.time - myTime) < 0.01;
++      ctx.fillStyle = isMine ? '#ffd166' : (i === 0 ? '#ff9bd4' : '#c4b5ff');
++      const d = new Date(rec.date);
++      const dateStr = (d.getMonth()+1) + '/' + d.getDate();
++      ctx.textAlign = 'left';
++      ctx.fillText((i + 1) + '.', W/2 - 220, y);
++      ctx.fillText(rec.time.toFixed(2) + 's', W/2 - 180, y);
++      ctx.textAlign = 'right';
++      ctx.fillText('受伤' + rec.hpLost + '  评级' + rec.rating + '  ' + dateStr, W/2 + 220, y);
++      ctx.textAlign = 'center';
++    });
++  }
++
+   ctx.fillStyle = '#8b7fd4';
+-  ctx.font = '16px "Courier New",monospace';
+-  ctx.fillText(isTouchDevice ? '轻触屏幕重新开始' : '按 空格 / 回车 重新开始', W/2, 380);
++  ctx.font = 'bold 16px "Courier New",monospace';
++  ctx.fillText(isTouchDevice ? '轻触屏幕返回主菜单' : '按 空格 / 回车 返回主菜单', W/2, H - 26);
+ }
+ 
++// ============================ 菜单 ============================
+ function drawMenu() {
+-  ctx.textAlign = 'center';
+-  ctx.textBaseline = 'middle';
++  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+   const bob = Math.sin(G.t * 2) * 6;
+   ctx.fillStyle = '#e63946';
+   ctx.font = 'bold 74px "Courier New",monospace';
+-  ctx.fillText('忍 者 跑 酷', W/2, 150 + bob);
++  ctx.fillText('忍 者 跑 酷', W/2, 110 + bob);
+   ctx.fillStyle = '#8b6fe0';
+   ctx.font = 'bold 18px "Courier New",monospace';
+-  ctx.fillText('PIXEL  NINJA  RUN', W/2, 208 + bob);
+-
+-  const lines = isTouchDevice ? [
+-    '左下 跳  = 三段跳   ·   右下 铲  = 滑铲/速降',
+-    'BOSS 战时左下额外出现 ← → 移动',
+-    '右上 ❚❚ 暂停（暂停可存档/读档）',
+-    '👹 小心：飞行蝙蝠、地面奔跑怪、潜伏地刺',
+-    '🔊 音效：跳跃 / 滑铲 / 受伤 / BOSS 战斗音乐',
+-  ] : [
+-    '空格 / ↑ / W   三段跳   ·   ↓ / S   滑铲 / 速降',
+-    '滑铲中按跳立刻打断并起跳',
+-    '← → / A D   BOSS 战左右移动',
+-    '👹 小心：飞行蝙蝠、地面奔跑怪、潜伏地刺',
+-    '🔊 M 静音 · ESC 暂停 · S 存档 · L 读档',
++  ctx.fillText('PIXEL  NINJA  RUN', W/2, 165 + bob);
++
++  const items = [
++    { label: '故 事 模 式',     desc: '跑酷 + 击败 BOSS 拿 S 评级' },
++    { label: '无 尽 模 式',     desc: '10 点血 · 越跑越快 · 分数挑战' },
++    { label: '读 取 存 档',     desc: '继续上次的故事进度' },
+   ];
+-  ctx.font = '16px "Courier New",monospace';
+-  lines.forEach((line, i) => {
+-    ctx.fillStyle = i % 2 === 0 ? '#c4b5ff' : '#8b7fd4';
+-    ctx.fillText(line, W/2, 272 + i * 28);
++  const startY = 300, itemH = 66;
++  items.forEach((it, i) => {
++    const y = startY + i * itemH;
++    const sel = i === G.menuSel;
++    if (sel) {
++      const pulse = 0.5 + Math.sin(G.t * 5) * 0.5;
++      ctx.fillStyle = 'rgba(0,0,0,0.55)';
++      ctx.fillRect(W/2 - 320, y - 26, 640, 52);
++      ctx.strokeStyle = '#ffd166';
++      ctx.lineWidth = 3;
++      ctx.strokeRect(W/2 - 320, y - 26, 640, 52);
++      ctx.globalAlpha = 0.15 + pulse * 0.2;
++      ctx.fillStyle = '#ffd166';
++      ctx.fillRect(W/2 - 320, y - 26, 640, 52);
++      ctx.globalAlpha = 1;
++    } else {
++      ctx.fillStyle = 'rgba(0,0,0,0.3)';
++      ctx.fillRect(W/2 - 300, y - 24, 600, 48);
++    }
++    ctx.fillStyle = sel ? '#ffd166' : '#8b7fd4';
++    ctx.font = 'bold 26px "Courier New",monospace';
++    ctx.fillText(it.label, W/2, y - 4);
++    ctx.fillStyle = sel ? '#e0d8ff' : '#5a4f8a';
++    ctx.font = '14px "Courier New",monospace';
++    ctx.fillText(it.desc, W/2, y + 18);
+   });
+ 
+   ctx.fillStyle = '#5a4f8a';
+   ctx.font = '13px "Courier New",monospace';
+-  ctx.fillText('提示：连续输入 cheat 可切换作弊模式', W/2, 442);
+-
+-  const blink = Math.floor(G.t * 2) % 2 === 0;
+-  if (blink) {
+-    ctx.fillStyle = '#ffd166';
+-    ctx.font = 'bold 24px "Courier New",monospace';
+-    ctx.fillText(isTouchDevice ? '轻触屏幕选择难度' : '按 空格 选择难度', W/2, 495);
+-  }
++  ctx.fillText(isTouchDevice ? '轻触菜单项开始' : '↑ ↓ 选择   空格 确认', W/2, 510);
++  ctx.fillText('提示：连续输入 cheat 可切换作弊模式', W/2, 532);
+ }
+ 
+ function drawDifficulty() {
+-  ctx.textAlign = 'center';
+-  ctx.textBaseline = 'middle';
++  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+   ctx.fillStyle = '#ffd166';
+   ctx.font = 'bold 46px "Courier New",monospace';
+   ctx.fillText('选 择 难 度', W/2, 70);
+-
+-  const startY = 160;
+-  const itemH = 56;
+-  const boxW = 620;
+-  const boxX = (W - boxW) / 2;
+-
++  const startY = 160, itemH = 56;
++  const boxW = 620, boxX = (W - boxW) / 2;
+   DIFFS.forEach((d, i) => {
+     const y = startY + i * itemH;
+@@ -1983,8 +2590,7 @@ function drawDifficulty() {
+     ctx.textAlign = 'center';
+   });
+-
+   ctx.fillStyle = '#8b7fd4';
+   ctx.font = '15px "Courier New",monospace';
+-  ctx.fillText(isTouchDevice ? '轻触难度选项开始游戏' : '↑ ↓ / W S 选择    空格 确认    ESC 返回', W/2, H - 46);
++  ctx.fillText(isTouchDevice ? '轻触难度选项开始游戏' : '↑ ↓ 选择    空格 确认    ESC 返回', W/2, H - 46);
+ }
+ 
+@@ -1993,5 +2599,4 @@ function render() {
+   ctx.setTransform(1, 0, 0, 1, 0, 0);
+   ctx.clearRect(0, 0, W, H);
+-
+   ctx.save();
+   if (G.shake > 0.6) {
+@@ -2006,4 +2611,5 @@ function render() {
+     if (G.boss) drawBoss();
+     drawBalls();
++    drawHeals();
+     drawBullets();
+     drawShurikens();
+@@ -2014,11 +2620,10 @@ function render() {
+     drawParticles();
+   }
+-
+   ctx.restore();
+ 
+   if (G.state === 'menu') drawMenu();
+   else if (G.state === 'difficulty') drawDifficulty();
+-  else if (G.state === 'dead') drawOverlay('任 务 失 败', '忍者倒下了……', '#ff2d55');
+-  else if (G.state === 'win') drawOverlay('任 务 完 成', '击败了影·武士将军！', '#ffd166');
++  else if (G.state === 'dead') drawDeadOverlay();
++  else if (G.state === 'win') drawWinOverlay();
+   else if (paused) drawPause();
+ }
+@@ -2031,4 +2636,5 @@ function loop(now) {
+   update(dt);
+   updateTouchButtons();
++  updateMusicUI();
+   render();
+   for (const k in justPressed) delete justPressed[k];
